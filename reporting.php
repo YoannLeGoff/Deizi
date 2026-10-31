@@ -119,7 +119,7 @@ $filtersFormulas = $canSeeLogistics && $selectedFormulas !== array_keys($formula
 // administrators only. Listed in the order of the table's columns.
 $columnChoices = array_filter([
     'lieu' => __('lieu'),
-    'sections' => __('sections_concernees'),
+    'sections' => __('diffusion'),
     'formule' => $canSeeLogistics ? __('formule') : null,
     'horaire' => __('horaire'),
     'cachet' => $canSeeLogistics ? __('cachet') : null,
@@ -424,7 +424,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <th scope="col"><?= app_escape(__('date')) ?></th>
                   <?php if ($showColumn('lieu')): ?><th scope="col"><?= app_escape(__('lieu')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('evenement')) ?></th>
-                  <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('sections_concernees')) ?></th><?php endif; ?>
+                  <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('diffusion')) ?></th><?php endif; ?>
                   <?php if ($showColumn('formule')): ?><th scope="col"><?= app_escape(__('formule')) ?></th><?php endif; ?>
                   <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('statut')) ?></th>
