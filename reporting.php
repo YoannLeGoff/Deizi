@@ -331,17 +331,21 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             </fieldset>
             <fieldset class="report-filter-row">
               <legend class="report-filter-label"><?= app_escape(__('sections_label')) ?></legend>
-              <div class="report-filter-branches">
-                <?php foreach ($filterTree as $branch => $definition): ?>
-                <div class="section-assignment-group report-filter-branch">
-                  <label class="section-assignment-option section-assignment-parent" title="<?= app_escape(__('dates_concernant_toute_branche')) ?>"><input type="checkbox" name="section[]" value="<?= app_escape($branch) ?>"<?= in_array($branch, $selectedBranches, true) ? ' checked' : '' ?>> <?= app_escape($definition['label']) ?> <span class="field-optional"><?= app_escape(__('toute_branche_parentheses')) ?></span> :</label>
-                  <div class="section-assignment-children">
-                    <?php foreach ($definition['children'] as $leaf => $label): ?>
-                    <label class="section-assignment-option"><input type="checkbox" name="section[]" value="<?= app_escape($leaf) ?>"<?= in_array($leaf, $selectedLeaves, true) ? ' checked' : '' ?>> <?= app_escape($label) ?></label>
-                    <?php endforeach; ?>
+              <div class="report-filter-sections">
+                <?php // Ticks or unticks every branch and sub-section at once (menu.js, data-check-all). ?>
+                <label class="section-assignment-option report-filter-all"><input type="checkbox" data-check-all="section[]"<?= $selectedLeaves === $allLeaves && $selectedBranches === $allBranches ? ' checked' : '' ?>> <strong><?= app_escape(__('toutes_sections')) ?></strong></label>
+                <div class="report-filter-branches">
+                  <?php foreach ($filterTree as $branch => $definition): ?>
+                  <div class="section-assignment-group report-filter-branch">
+                    <label class="section-assignment-option section-assignment-parent" title="<?= app_escape(__('dates_concernant_toute_branche')) ?>"><input type="checkbox" name="section[]" value="<?= app_escape($branch) ?>"<?= in_array($branch, $selectedBranches, true) ? ' checked' : '' ?>> <?= app_escape($definition['label']) ?> <span class="field-optional"><?= app_escape(__('toute_branche_parentheses')) ?></span> :</label>
+                    <div class="section-assignment-children">
+                      <?php foreach ($definition['children'] as $leaf => $label): ?>
+                      <label class="section-assignment-option"><input type="checkbox" name="section[]" value="<?= app_escape($leaf) ?>"<?= in_array($leaf, $selectedLeaves, true) ? ' checked' : '' ?>> <?= app_escape($label) ?></label>
+                      <?php endforeach; ?>
+                    </div>
                   </div>
+                  <?php endforeach; ?>
                 </div>
-                <?php endforeach; ?>
               </div>
             </fieldset>
             <fieldset class="report-filter-row">
@@ -375,7 +379,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                 <?php foreach ($columnChoices as $column => $label): ?>
                 <label class="section-assignment-option"><input type="checkbox" name="colonne[]" value="<?= $column ?>"<?= $showColumn($column) ? ' checked' : '' ?>> <?= app_escape($label) ?></label>
                 <?php endforeach; ?>
-                <span class="field-optional"><?= app_escape(__('colonnes_memorisees_compte')) ?></span>
+                <span class="log-sub"><?= app_escape(__('colonnes_memorisees_compte')) ?></span>
               </div>
             </fieldset>
             <?php endif; ?>

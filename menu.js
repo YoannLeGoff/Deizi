@@ -344,6 +344,20 @@ document.querySelectorAll("[data-roadmap-details]").forEach((details) => {
 
 // Advanced views: the filter applies as soon as a box is checked or unchecked ("Appliquer" stays
 // only as a fallback without JavaScript).
+// "Select all" box: ticks or unticks every box of the same name in its form (data-check-all="name"),
+// and follows them when they are changed one by one. Its own change happens before the form's
+// automatic sending, so the form is sent once, with every box set.
+document.querySelectorAll("[data-check-all]").forEach((all) => {
+  const form = all.closest("form");
+  const boxes = () => [...form.querySelectorAll(`input[type="checkbox"][name="${all.dataset.checkAll}"]`)];
+  all.addEventListener("change", () => boxes().forEach((box) => { box.checked = all.checked; }));
+  form.addEventListener("change", (event) => {
+    if (event.target !== all && event.target.name === all.dataset.checkAll) {
+      all.checked = boxes().every((box) => box.checked);
+    }
+  });
+});
+
 document.querySelectorAll("[data-autosubmit]").forEach((form) => {
   form.querySelectorAll("[data-autosubmit-button]").forEach((button) => {
     button.hidden = true;
