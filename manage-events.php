@@ -187,7 +187,7 @@ app_header('Gestion des dates', $user);
               <option value="<?= app_escape($formulaKey) ?>"<?= $eventFormula === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
               <?php endforeach; ?>
             </select>
-            <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+            <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             <?php endif; ?>
             <label class="active-toggle event-tutti-option">
               <input type="checkbox" name="tutti" value="1"<?= ($editing['tutti'] ?? false) === true ? ' checked' : '' ?>>

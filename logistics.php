@@ -182,7 +182,7 @@ if ($event === null):
           <div class="report-grid">
           <section class="report-block" aria-labelledby="report-formulas-title">
             <h3 id="report-formulas-title"><?= app_escape(__('dates_cachets_formule')) ?></h3>
-            <p class="field-help"><?= app_escape(__('chaque_date_compte_fois_dans_formule')) ?> <a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+            <p class="field-help"><?= app_escape(__('chaque_date_compte_fois_dans_formule')) ?> <a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             <?php
                 $formulaLabels = app_logistics_formulas();
                 $maxFormulaDates = max([1, ...array_column($figures['formulas'], 'dates')]);
@@ -439,7 +439,7 @@ app_header(__('logistique_title', ['title' => $event['title']]), $user);
                 <option value="<?= app_escape($formulaKey) ?>"<?= $followUp['formula'] === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
                 <?php endforeach; ?>
               </select>
-              <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+              <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             </div>
             <div class="form-grid logistics-quote-grid align-top">
               <div class="form-stack">
