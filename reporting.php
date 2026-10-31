@@ -105,8 +105,10 @@ $showAllInformation = !$filterActive || ($filterInput['infos'] ?? false) === tru
 // Reserved dates (shown only to those who may see them, app_user_can_see_event()) can be left out.
 $showReserved = !$filterActive || ($filterInput['reservees'] ?? false) === true;
 // Optional columns of the date list, chosen by each member and kept in their account
-// ("reporting_columns"); the fee (logistics) is offered to logisticians and administrators only.
-$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu')] + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['cachet' => __('cachet')] : []);
+// ("reporting_columns"); the formula and the fee (logistics) are offered to logisticians and
+// administrators only.
+$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu')]
+    + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['formule' => __('formule'), 'cachet' => __('cachet')] : []);
 $storedColumns = is_array($user['reporting_columns'] ?? null) ? $user['reporting_columns'] : REPORTING_DEFAULT_COLUMNS;
 $shownColumns = array_values(array_intersect(array_keys($columnChoices), $storedColumns));
 if (($_GET['colonnes_envoyees'] ?? '') === '1') {
@@ -119,8 +121,10 @@ if (($_GET['colonnes_envoyees'] ?? '') === '1') {
     }
 }
 $showColumn = static fn (string $column): bool => in_array($column, $shownColumns, true);
-// Fee of each date for the "Cachet" column (logistics data, read only when shown).
-$logistics = $showColumn('cachet') ? app_logistics_read() : [];
+// Formula and fee of each date for their columns (logistics data, read only when shown); the
+// formulas are named by the association (Paramètres des devis › Formules).
+$logistics = $showColumn('formule') || $showColumn('cachet') ? app_logistics_read() : [];
+$formulaLabels = $showColumn('formule') ? app_logistics_formulas() : [];
 
 $isDefaultFilter = $selectedStatuses === $defaultStatuses && $selectedLeaves === $defaultLeaves
     && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved;
@@ -389,6 +393,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('sections')) ?></th>
                   <th scope="col"><?= app_escape(__('statut')) ?></th>
+                  <?php if ($showColumn('formule')): ?><th scope="col"><?= app_escape(__('formule')) ?></th><?php endif; ?>
                   <?php if ($showColumn('cachet')): ?><th scope="col" class="amount-cell"><?= app_escape(__('cachet')) ?></th><?php endif; ?>
                 </tr>
               </thead>
@@ -420,9 +425,12 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                     </div>
                   </td>
                   <td><span class="status-badge status-badge-<?= $item['status'] ?>"><?= app_escape(app_statuses()[$item['status']]) ?></span></td>
+                  <?php $followUp = $logistics !== [] ? app_event_logistics($logistics, $item['id']) : null; ?>
+                  <?php if ($showColumn('formule')): ?>
+                  <td><?= $followUp['formula'] !== null ? app_escape($formulaLabels[$followUp['formula']] ?? '') : '<span class="log-sub">—</span>' ?></td>
+                  <?php endif; ?>
                   <?php if ($showColumn('cachet')): ?>
-                  <?php $fee = app_event_logistics($logistics, $item['id'])['fee']; ?>
-                  <td class="amount-cell report-nowrap"><?= $fee !== null ? app_escape(app_format_amount($fee)) : '<span class="log-sub">—</span>' ?></td>
+                  <td class="amount-cell report-nowrap"><?= $followUp['fee'] !== null ? app_escape(app_format_amount($followUp['fee'])) : '<span class="log-sub">—</span>' ?></td>
                   <?php endif; ?>
                 </tr>
               <?php endforeach; ?>
