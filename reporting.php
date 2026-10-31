@@ -8,7 +8,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
 
 // Columns of the date list shown until a member chooses (Date, Événement and Statut always are).
-const REPORTING_DEFAULT_COLUMNS = ['horaire', 'lieu', 'sections'];
+const REPORTING_DEFAULT_COLUMNS = ['lieu', 'horaire'];
 const REPORTING_VIEWS = [
     'liste' => 'Liste des dates',
     'planning' => 'Planning annuel',
@@ -116,9 +116,14 @@ $selectedFormulas = $filterActive && is_array($filterInput['formule'] ?? null)
 $filtersFormulas = $canSeeLogistics && $selectedFormulas !== array_keys($formulaOptions);
 // Optional columns of the date list, chosen by each member and kept in their account
 // ("reporting_columns"); the formula and the fee (logistics) are offered to logisticians and
-// administrators only.
-$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu'), 'sections' => __('sections_concernees')]
-    + ($canSeeLogistics ? ['formule' => __('formule'), 'cachet' => __('cachet')] : []);
+// administrators only. Listed in the order of the table's columns.
+$columnChoices = array_filter([
+    'lieu' => __('lieu'),
+    'sections' => __('sections_concernees'),
+    'formule' => $canSeeLogistics ? __('formule') : null,
+    'horaire' => __('horaire'),
+    'cachet' => $canSeeLogistics ? __('cachet') : null,
+], static fn (?string $label): bool => $label !== null);
 $storedColumns = is_array($user['reporting_columns'] ?? null) ? $user['reporting_columns'] : REPORTING_DEFAULT_COLUMNS;
 $shownColumns = array_values(array_intersect(array_keys($columnChoices), $storedColumns));
 if (($_GET['colonnes_envoyees'] ?? '') === '1') {
@@ -419,10 +424,10 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <th scope="col"><?= app_escape(__('date')) ?></th>
                   <?php if ($showColumn('lieu')): ?><th scope="col"><?= app_escape(__('lieu')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('evenement')) ?></th>
-                  <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
                   <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('sections_concernees')) ?></th><?php endif; ?>
-                  <th scope="col"><?= app_escape(__('statut')) ?></th>
                   <?php if ($showColumn('formule')): ?><th scope="col"><?= app_escape(__('formule')) ?></th><?php endif; ?>
+                  <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
+                  <th scope="col"><?= app_escape(__('statut')) ?></th>
                   <?php if ($showColumn('cachet')): ?><th scope="col" class="amount-cell"><?= app_escape(__('cachet')) ?></th><?php endif; ?>
                 </tr>
               </thead>
@@ -441,7 +446,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   </td>
                   <?php if ($showColumn('lieu')): ?><td><?= $item['location'] !== '' ? app_escape($item['location']) : '<span class="log-sub">—</span>' ?></td><?php endif; ?>
                   <td><?php if ($item['linked']): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php else: ?><?= app_escape($item['title']) ?><?php endif; ?><?= app_change_badge($item['change']) ?></td>
-                  <?php if ($showColumn('horaire')): ?><td class="report-nowrap"><?= $item['all_day'] ? app_escape(__('journee_entiere')) : ($item['time'] !== '' ? app_escape($item['time']) : '<span class="log-sub">—</span>') ?></td><?php endif; ?>
+                  <?php $followUp = $logistics !== [] ? app_event_logistics($logistics, $item['id']) : null; ?>
                   <?php if ($showColumn('sections')): ?>
                   <td>
                     <div class="report-sections">
@@ -455,11 +460,11 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                     </div>
                   </td>
                   <?php endif; ?>
-                  <td><span class="status-badge status-badge-<?= $item['status'] ?>"><?= app_escape(app_statuses()[$item['status']]) ?></span></td>
-                  <?php $followUp = $logistics !== [] ? app_event_logistics($logistics, $item['id']) : null; ?>
                   <?php if ($showColumn('formule')): ?>
                   <td><?= $followUp['formula'] !== null ? app_escape($formulaLabels[$followUp['formula']] ?? '') : '<span class="log-sub">—</span>' ?></td>
                   <?php endif; ?>
+                  <?php if ($showColumn('horaire')): ?><td class="report-nowrap"><?= $item['all_day'] ? app_escape(__('journee_entiere')) : ($item['time'] !== '' ? app_escape($item['time']) : '<span class="log-sub">—</span>') ?></td><?php endif; ?>
+                  <td><span class="status-badge status-badge-<?= $item['status'] ?>"><?= app_escape(app_statuses()[$item['status']]) ?></span></td>
                   <?php if ($showColumn('cachet')): ?>
                   <td class="amount-cell report-nowrap"><?= $followUp['fee'] !== null ? app_escape(app_format_amount($followUp['fee'])) : '<span class="log-sub">—</span>' ?></td>
                   <?php endif; ?>
