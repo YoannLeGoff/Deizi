@@ -50,8 +50,43 @@ foreach (app_section_tree() as $branch => $definition) {
     }
 }
 $defaultStatuses = array_values(array_diff(array_keys(EVENT_STATUSES), ['lead', 'cancelled', 'refused']));
-$filterActive = isset($_GET['filtre']);
-$selectedStatuses = $filterActive ? app_clean_choices($_GET['statut'] ?? [], EVENT_STATUSES) : $defaultStatuses;
+// Preferences of the member kept in their account: filters ("reporting_filters") and columns
+// ("reporting_columns"); null removes one.
+$saveProfile = static function (string $key, ?array $value) use ($user): void {
+    update_json_file(app_data_path('users.json'), static function (array $users) use ($user, $key, $value): array {
+        foreach ($users as &$account) {
+            if (is_array($account) && ($account['id'] ?? null) === $user['id']) {
+                if ($value === null) {
+                    unset($account[$key]);
+                } else {
+                    $account[$key] = $value;
+                }
+            }
+        }
+        unset($account);
+        return $users;
+    });
+};
+// Filters: those sent by the form, otherwise those kept in the account, otherwise the defaults
+// below; "Réinitialiser" forgets the kept ones.
+$storedFilters = is_array($user['reporting_filters'] ?? null) ? $user['reporting_filters'] : null;
+if (($_GET['reinitialiser'] ?? '') === '1') {
+    if ($storedFilters !== null) {
+        $saveProfile('reporting_filters', null);
+    }
+    $filterInput = null;
+} elseif (isset($_GET['filtre'])) {
+    $filterInput = [
+        'statut' => $_GET['statut'] ?? [],
+        'section' => $_GET['section'] ?? [],
+        'infos' => ($_GET['infos'] ?? '') === '1',
+        'reservees' => ($_GET['reservees'] ?? '') === '1',
+    ];
+} else {
+    $filterInput = $storedFilters;
+}
+$filterActive = $filterInput !== null;
+$selectedStatuses = $filterActive ? app_clean_choices($filterInput['statut'] ?? [], EVENT_STATUSES) : $defaultStatuses;
 // Sections: a sub-section box shows the dates concerning it; a branch box ("section mère") shows the
 // dates of the whole branch (all its sub-sections), independently of its sub-section boxes.
 // By default: the member's own sub-sections and their branches (everything for an account without
@@ -62,13 +97,13 @@ $defaultLeaves = $memberLeaves !== [] ? $memberLeaves : $allLeaves;
 $defaultBranches = $memberLeaves !== []
     ? array_values(array_intersect($allBranches, array_map('app_section_branch', $memberLeaves)))
     : $allBranches;
-$sectionInput = $filterActive && is_array($_GET['section'] ?? null) ? array_filter($_GET['section'], 'is_string') : [];
+$sectionInput = $filterActive && is_array($filterInput['section'] ?? null) ? array_filter($filterInput['section'], 'is_string') : [];
 $selectedLeaves = $filterActive ? array_values(array_intersect($allLeaves, $sectionInput)) : $defaultLeaves;
 $selectedBranches = $filterActive ? array_values(array_intersect($allBranches, $sectionInput)) : $defaultBranches;
 // "Information" dates of every section, whatever the section boxes.
-$showAllInformation = !$filterActive || ($_GET['infos'] ?? '') === '1';
+$showAllInformation = !$filterActive || ($filterInput['infos'] ?? false) === true;
 // Reserved dates (shown only to those who may see them, app_user_can_see_event()) can be left out.
-$showReserved = !$filterActive || ($_GET['reservees'] ?? '') === '1';
+$showReserved = !$filterActive || ($filterInput['reservees'] ?? false) === true;
 // Optional columns of the date list, chosen by each member and kept in their account
 // ("reporting_columns"); the fee (logistics) is offered to logisticians and administrators only.
 $columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu')] + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['cachet' => __('cachet')] : []);
@@ -79,16 +114,7 @@ if (($_GET['colonnes_envoyees'] ?? '') === '1') {
     if ($postedColumns !== $shownColumns) {
         // Columns the member may not choose (the fee for an organizer…) are kept as they were.
         $kept = array_values(array_diff($storedColumns, array_keys($columnChoices)));
-        $saved = array_values(array_unique([...$kept, ...$postedColumns]));
-        update_json_file(app_data_path('users.json'), static function (array $users) use ($user, $saved): array {
-            foreach ($users as &$account) {
-                if (is_array($account) && ($account['id'] ?? null) === $user['id']) {
-                    $account['reporting_columns'] = $saved;
-                }
-            }
-            unset($account);
-            return $users;
-        });
+        $saveProfile('reporting_columns', array_values(array_unique([...$kept, ...$postedColumns])));
         $shownColumns = $postedColumns;
     }
 }
@@ -98,6 +124,19 @@ $logistics = $showColumn('cachet') ? app_logistics_read() : [];
 
 $isDefaultFilter = $selectedStatuses === $defaultStatuses && $selectedLeaves === $defaultLeaves
     && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved;
+// Filters sent by the form are kept for the next visits (none kept when they are the defaults,
+// which then follow the member's sections).
+if (isset($_GET['filtre']) && ($_GET['reinitialiser'] ?? '') !== '1') {
+    $chosenFilters = $isDefaultFilter ? null : [
+        'statut' => $selectedStatuses,
+        'section' => [...$selectedBranches, ...$selectedLeaves],
+        'infos' => $showAllInformation,
+        'reservees' => $showReserved,
+    ];
+    if ($chosenFilters !== $storedFilters) {
+        $saveProfile('reporting_filters', $chosenFilters);
+    }
+}
 // Whether a date passes the section filter.
 $matchesSections = static function (array $event) use ($selectedLeaves, $selectedBranches, $showAllInformation): bool {
     $leaves = app_event_leaves($event);
@@ -314,7 +353,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             <div class="report-filter-actions">
               <button class="primary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
               <?php if (!$isDefaultFilter): ?>
-              <a class="section-note page-switch" href="reporting.php?<?= app_escape(http_build_query(['vue' => $view, 'debut' => $periodStart->format('Y-m')])) ?>"><?= app_escape(__('reinitialiser')) ?></a>
+              <a class="section-note page-switch" href="reporting.php?<?= app_escape(http_build_query(['vue' => $view, 'debut' => $periodStart->format('Y-m'), 'reinitialiser' => '1'])) ?>"><?= app_escape(__('reinitialiser')) ?></a>
               <?php endif; ?>
             </div>
           </form>
