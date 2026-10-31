@@ -22,7 +22,7 @@ const RIGHTS_MATRIX = [
         ['Être averti des nouveautés (cloche, notifications) : nouvelles dates de ses sections, modifications des dates consultées', ['Ses sections, sauf dates refusées', 'Sauf dates réservées hors de ses sections', true, true, true]],
         ['Recevoir dans l’iCal les notes et le lien de la feuille de route', ['Date confirmée', true, true, true, true]],
         ['Consulter les vues avancées (liste et planning annuel)', ['Toutes les sections, sauf dates réservées', 'Sauf dates réservées hors de ses sections', true, true, true]],
-        ['Choisir les colonnes de la liste des vues avancées (horaire, lieu)', true],
+        ['Choisir les colonnes de la liste des vues avancées (horaire, lieu, sections)', true],
         ['Afficher la formule et le cachet des dates dans la liste des vues avancées', [false, false, false, true, true]],
         ['Consulter la page « Mises à jour »', true],
         ['Consulter la présentation de l’application (diaporama et PDF)', true],

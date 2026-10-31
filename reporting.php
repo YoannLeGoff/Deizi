@@ -7,8 +7,8 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
 
-// Columns of the date list shown until a member chooses (Date, Événement, Sections and Statut always are).
-const REPORTING_DEFAULT_COLUMNS = ['horaire', 'lieu'];
+// Columns of the date list shown until a member chooses (Date, Événement and Statut always are).
+const REPORTING_DEFAULT_COLUMNS = ['horaire', 'lieu', 'sections'];
 const REPORTING_VIEWS = [
     'liste' => 'Liste des dates',
     'planning' => 'Planning annuel',
@@ -107,7 +107,7 @@ $showReserved = !$filterActive || ($filterInput['reservees'] ?? false) === true;
 // Optional columns of the date list, chosen by each member and kept in their account
 // ("reporting_columns"); the formula and the fee (logistics) are offered to logisticians and
 // administrators only.
-$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu')]
+$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu'), 'sections' => __('sections')]
     + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['formule' => __('formule'), 'cachet' => __('cachet')] : []);
 $storedColumns = is_array($user['reporting_columns'] ?? null) ? $user['reporting_columns'] : REPORTING_DEFAULT_COLUMNS;
 $shownColumns = array_values(array_intersect(array_keys($columnChoices), $storedColumns));
@@ -391,7 +391,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <?php if ($showColumn('lieu')): ?><th scope="col"><?= app_escape(__('lieu')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('evenement')) ?></th>
                   <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
-                  <th scope="col"><?= app_escape(__('sections')) ?></th>
+                  <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('sections')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('statut')) ?></th>
                   <?php if ($showColumn('formule')): ?><th scope="col"><?= app_escape(__('formule')) ?></th><?php endif; ?>
                   <?php if ($showColumn('cachet')): ?><th scope="col" class="amount-cell"><?= app_escape(__('cachet')) ?></th><?php endif; ?>
@@ -403,7 +403,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
               <?php if ($currentMonth !== null): ?></tbody><?php endif; ?>
               <?php $currentMonth = $item['month']; ?>
               <tbody>
-                <tr class="report-month-row"><th scope="rowgroup" colspan="<?= 4 + count($shownColumns) ?>"><?= app_escape($monthNames[(int) substr($currentMonth, 5)] . ' ' . substr($currentMonth, 0, 4)) ?> <span><?= app_escape(__n('date_2', 'n_dates', $monthCounts[$currentMonth])) ?></span></th></tr>
+                <tr class="report-month-row"><th scope="rowgroup" colspan="<?= 3 + count($shownColumns) ?>"><?= app_escape($monthNames[(int) substr($currentMonth, 5)] . ' ' . substr($currentMonth, 0, 4)) ?> <span><?= app_escape(__n('date_2', 'n_dates', $monthCounts[$currentMonth])) ?></span></th></tr>
               <?php endif; ?>
                 <tr class="report-row status-<?= $item['status'] ?>">
                   <td class="report-date">
@@ -413,6 +413,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <?php if ($showColumn('lieu')): ?><td><?= $item['location'] !== '' ? app_escape($item['location']) : '<span class="log-sub">—</span>' ?></td><?php endif; ?>
                   <td><?php if ($item['linked']): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php else: ?><?= app_escape($item['title']) ?><?php endif; ?><?= app_change_badge($item['change']) ?></td>
                   <?php if ($showColumn('horaire')): ?><td class="report-nowrap"><?= $item['all_day'] ? app_escape(__('journee_entiere')) : ($item['time'] !== '' ? app_escape($item['time']) : '<span class="log-sub">—</span>') ?></td><?php endif; ?>
+                  <?php if ($showColumn('sections')): ?>
                   <td>
                     <div class="report-sections">
                       <?php if ($item['tutti']): ?>
@@ -424,6 +425,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                       <?php endif; ?>
                     </div>
                   </td>
+                  <?php endif; ?>
                   <td><span class="status-badge status-badge-<?= $item['status'] ?>"><?= app_escape(app_statuses()[$item['status']]) ?></span></td>
                   <?php $followUp = $logistics !== [] ? app_event_logistics($logistics, $item['id']) : null; ?>
                   <?php if ($showColumn('formule')): ?>
