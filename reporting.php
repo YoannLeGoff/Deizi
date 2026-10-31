@@ -81,6 +81,8 @@ if (($_GET['reinitialiser'] ?? '') === '1') {
         'section' => $_GET['section'] ?? [],
         'infos' => ($_GET['infos'] ?? '') === '1',
         'reservees' => ($_GET['reservees'] ?? '') === '1',
+        // Only sent by the form of logisticians and administrators.
+        'formule' => isset($_GET['formules_envoyees']) ? ($_GET['formule'] ?? []) : null,
     ];
 } else {
     $filterInput = $storedFilters;
@@ -104,11 +106,19 @@ $selectedBranches = $filterActive ? array_values(array_intersect($allBranches, $
 $showAllInformation = !$filterActive || ($filterInput['infos'] ?? false) === true;
 // Reserved dates (shown only to those who may see them, app_user_can_see_event()) can be left out.
 $showReserved = !$filterActive || ($filterInput['reservees'] ?? false) === true;
+// Formulas of the dates (logistics): logisticians and administrators can keep only some of them;
+// "_none" stands for the dates without formula. All are shown by default.
+$canSeeLogistics = in_array($user['role'], LOGISTICS_ROLES, true);
+$formulaOptions = $canSeeLogistics ? app_logistics_formulas() + ['_none' => __('sans_formule')] : [];
+$selectedFormulas = $filterActive && is_array($filterInput['formule'] ?? null)
+    ? app_clean_choices($filterInput['formule'], $formulaOptions)
+    : array_keys($formulaOptions);
+$filtersFormulas = $canSeeLogistics && $selectedFormulas !== array_keys($formulaOptions);
 // Optional columns of the date list, chosen by each member and kept in their account
 // ("reporting_columns"); the formula and the fee (logistics) are offered to logisticians and
 // administrators only.
-$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu'), 'sections' => __('sections')]
-    + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['formule' => __('formule'), 'cachet' => __('cachet')] : []);
+$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu'), 'sections' => __('sections_concernees')]
+    + ($canSeeLogistics ? ['formule' => __('formule'), 'cachet' => __('cachet')] : []);
 $storedColumns = is_array($user['reporting_columns'] ?? null) ? $user['reporting_columns'] : REPORTING_DEFAULT_COLUMNS;
 $shownColumns = array_values(array_intersect(array_keys($columnChoices), $storedColumns));
 if (($_GET['colonnes_envoyees'] ?? '') === '1') {
@@ -123,11 +133,11 @@ if (($_GET['colonnes_envoyees'] ?? '') === '1') {
 $showColumn = static fn (string $column): bool => in_array($column, $shownColumns, true);
 // Formula and fee of each date for their columns (logistics data, read only when shown); the
 // formulas are named by the association (Paramètres des devis › Formules).
-$logistics = $showColumn('formule') || $showColumn('cachet') ? app_logistics_read() : [];
+$logistics = $showColumn('formule') || $showColumn('cachet') || $filtersFormulas ? app_logistics_read() : [];
 $formulaLabels = $showColumn('formule') ? app_logistics_formulas() : [];
 
 $isDefaultFilter = $selectedStatuses === $defaultStatuses && $selectedLeaves === $defaultLeaves
-    && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved;
+    && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved && !$filtersFormulas;
 // Filters sent by the form are kept for the next visits (none kept when they are the defaults,
 // which then follow the member's sections).
 if (isset($_GET['filtre']) && ($_GET['reinitialiser'] ?? '') !== '1') {
@@ -136,7 +146,7 @@ if (isset($_GET['filtre']) && ($_GET['reinitialiser'] ?? '') !== '1') {
         'section' => [...$selectedBranches, ...$selectedLeaves],
         'infos' => $showAllInformation,
         'reservees' => $showReserved,
-    ];
+    ] + ($filtersFormulas ? ['formule' => $selectedFormulas] : []);
     if ($chosenFilters !== $storedFilters) {
         $saveProfile('reporting_filters', $chosenFilters);
     }
@@ -191,6 +201,9 @@ foreach ($sourceEvents as $event) {
     // Every status is counted in the summary, even those hidden by the filter.
     $statusCounts[$status]++;
     if (!in_array($status, $selectedStatuses, true)) {
+        continue;
+    }
+    if ($filtersFormulas && !in_array(app_event_logistics($logistics, $event['id'])['formula'] ?? '_none', $selectedFormulas, true)) {
         continue;
     }
     $displaySections = app_section_display_items(app_event_leaves($event));
@@ -263,6 +276,7 @@ $sectionSummary = $selectedLeaves === $allLeaves && $selectedBranches === $allBr
         ]));
 $sectionSummary .= $showAllInformation && ($selectedLeaves !== $allLeaves) ? __('dates_information_de_toutes_les_sections') : '';
 $sectionSummary .= $showReserved ? '' : __('sans_dates_reservees');
+$sectionSummary .= $filtersFormulas ? __('formules_resume', ['n' => count($selectedFormulas), 'total' => count($formulaOptions)]) : '';
 
 // Names of the views, in the language of the page.
 $viewLabel = static fn (string $view): string => $view === 'planning' ? __('planning_annuel') : __('liste_dates');
@@ -342,6 +356,17 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                 <label class="section-assignment-option"><input type="checkbox" name="reservees" value="1"<?= $showReserved ? ' checked' : '' ?>> <?= app_escape(__('afficher_dates_reservees')) ?> <span class="field-optional"><?= app_escape(__('seulement_celles_vous_pouvez_voir_parentheses')) ?></span></label>
               </div>
             </fieldset>
+            <?php if ($canSeeLogistics && $formulaOptions !== []): ?>
+            <fieldset class="report-filter-row">
+              <legend class="report-filter-label"><?= app_escape(__('formules_label')) ?></legend>
+              <input type="hidden" name="formules_envoyees" value="1">
+              <div class="report-filter-options">
+                <?php foreach ($formulaOptions as $formulaKey => $formulaLabel): ?>
+                <label class="section-assignment-option"><input type="checkbox" name="formule[]" value="<?= app_escape($formulaKey) ?>"<?= in_array($formulaKey, $selectedFormulas, true) ? ' checked' : '' ?>> <?= app_escape($formulaLabel) ?></label>
+                <?php endforeach; ?>
+              </div>
+            </fieldset>
+            <?php endif; ?>
             <?php if ($view === 'liste'): ?>
             <fieldset class="report-filter-row">
               <legend class="report-filter-label"><?= app_escape(__('colonnes_label')) ?></legend>
@@ -391,7 +416,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                   <?php if ($showColumn('lieu')): ?><th scope="col"><?= app_escape(__('lieu')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('evenement')) ?></th>
                   <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
-                  <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('sections')) ?></th><?php endif; ?>
+                  <?php if ($showColumn('sections')): ?><th scope="col"><?= app_escape(__('sections_concernees')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('statut')) ?></th>
                   <?php if ($showColumn('formule')): ?><th scope="col"><?= app_escape(__('formule')) ?></th><?php endif; ?>
                   <?php if ($showColumn('cachet')): ?><th scope="col" class="amount-cell"><?= app_escape(__('cachet')) ?></th><?php endif; ?>
