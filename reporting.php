@@ -7,6 +7,8 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
 
+// Columns of the date list shown until a member chooses (Date, Événement, Sections and Statut always are).
+const REPORTING_DEFAULT_COLUMNS = ['horaire', 'lieu'];
 const REPORTING_VIEWS = [
     'liste' => 'Liste des dates',
     'planning' => 'Planning annuel',
@@ -67,6 +69,33 @@ $selectedBranches = $filterActive ? array_values(array_intersect($allBranches, $
 $showAllInformation = !$filterActive || ($_GET['infos'] ?? '') === '1';
 // Reserved dates (shown only to those who may see them, app_user_can_see_event()) can be left out.
 $showReserved = !$filterActive || ($_GET['reservees'] ?? '') === '1';
+// Optional columns of the date list, chosen by each member and kept in their account
+// ("reporting_columns"); the fee (logistics) is offered to logisticians and administrators only.
+$columnChoices = ['horaire' => __('horaire'), 'lieu' => __('lieu')] + (in_array($user['role'], LOGISTICS_ROLES, true) ? ['cachet' => __('cachet')] : []);
+$storedColumns = is_array($user['reporting_columns'] ?? null) ? $user['reporting_columns'] : REPORTING_DEFAULT_COLUMNS;
+$shownColumns = array_values(array_intersect(array_keys($columnChoices), $storedColumns));
+if (($_GET['colonnes_envoyees'] ?? '') === '1') {
+    $postedColumns = app_clean_choices($_GET['colonne'] ?? [], $columnChoices);
+    if ($postedColumns !== $shownColumns) {
+        // Columns the member may not choose (the fee for an organizer…) are kept as they were.
+        $kept = array_values(array_diff($storedColumns, array_keys($columnChoices)));
+        $saved = array_values(array_unique([...$kept, ...$postedColumns]));
+        update_json_file(app_data_path('users.json'), static function (array $users) use ($user, $saved): array {
+            foreach ($users as &$account) {
+                if (is_array($account) && ($account['id'] ?? null) === $user['id']) {
+                    $account['reporting_columns'] = $saved;
+                }
+            }
+            unset($account);
+            return $users;
+        });
+        $shownColumns = $postedColumns;
+    }
+}
+$showColumn = static fn (string $column): bool => in_array($column, $shownColumns, true);
+// Fee of each date for the "Cachet" column (logistics data, read only when shown).
+$logistics = $showColumn('cachet') ? app_logistics_read() : [];
+
 $isDefaultFilter = $selectedStatuses === $defaultStatuses && $selectedLeaves === $defaultLeaves
     && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved;
 // Whether a date passes the section filter.
@@ -270,6 +299,18 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                 <label class="section-assignment-option"><input type="checkbox" name="reservees" value="1"<?= $showReserved ? ' checked' : '' ?>> <?= app_escape(__('afficher_dates_reservees')) ?> <span class="field-optional"><?= app_escape(__('seulement_celles_vous_pouvez_voir_parentheses')) ?></span></label>
               </div>
             </fieldset>
+            <?php if ($view === 'liste'): ?>
+            <fieldset class="report-filter-row">
+              <legend class="report-filter-label"><?= app_escape(__('colonnes_label')) ?></legend>
+              <input type="hidden" name="colonnes_envoyees" value="1">
+              <div class="report-filter-options">
+                <?php foreach ($columnChoices as $column => $label): ?>
+                <label class="section-assignment-option"><input type="checkbox" name="colonne[]" value="<?= $column ?>"<?= $showColumn($column) ? ' checked' : '' ?>> <?= app_escape($label) ?></label>
+                <?php endforeach; ?>
+                <span class="field-optional"><?= app_escape(__('colonnes_memorisees_compte')) ?></span>
+              </div>
+            </fieldset>
+            <?php endif; ?>
             <div class="report-filter-actions">
               <button class="primary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
               <?php if (!$isDefaultFilter): ?>
@@ -304,11 +345,12 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
               <thead>
                 <tr>
                   <th scope="col"><?= app_escape(__('date')) ?></th>
+                  <?php if ($showColumn('lieu')): ?><th scope="col"><?= app_escape(__('lieu')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('evenement')) ?></th>
-                  <th scope="col"><?= app_escape(__('horaire')) ?></th>
-                  <th scope="col"><?= app_escape(__('lieu')) ?></th>
+                  <?php if ($showColumn('horaire')): ?><th scope="col"><?= app_escape(__('horaire')) ?></th><?php endif; ?>
                   <th scope="col"><?= app_escape(__('sections')) ?></th>
                   <th scope="col"><?= app_escape(__('statut')) ?></th>
+                  <?php if ($showColumn('cachet')): ?><th scope="col" class="amount-cell"><?= app_escape(__('cachet')) ?></th><?php endif; ?>
                 </tr>
               </thead>
               <?php $currentMonth = null; ?>
@@ -317,16 +359,16 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
               <?php if ($currentMonth !== null): ?></tbody><?php endif; ?>
               <?php $currentMonth = $item['month']; ?>
               <tbody>
-                <tr class="report-month-row"><th scope="rowgroup" colspan="6"><?= app_escape($monthNames[(int) substr($currentMonth, 5)] . ' ' . substr($currentMonth, 0, 4)) ?> <span><?= app_escape(__n('date_2', 'n_dates', $monthCounts[$currentMonth])) ?></span></th></tr>
+                <tr class="report-month-row"><th scope="rowgroup" colspan="<?= 4 + count($shownColumns) ?>"><?= app_escape($monthNames[(int) substr($currentMonth, 5)] . ' ' . substr($currentMonth, 0, 4)) ?> <span><?= app_escape(__n('date_2', 'n_dates', $monthCounts[$currentMonth])) ?></span></th></tr>
               <?php endif; ?>
                 <tr class="report-row status-<?= $item['status'] ?>">
                   <td class="report-date">
                     <?= app_escape(app_weekday_short((int) $item['start']->format('N')) . ' ' . $item['start']->format('d/m/Y')) ?>
                     <?php if ($item['end'] !== null): ?><span class="log-sub">→ <?= app_escape(app_weekday_short((int) $item['end']->format('N')) . ' ' . $item['end']->format('d/m/Y')) ?></span><?php endif; ?>
                   </td>
+                  <?php if ($showColumn('lieu')): ?><td><?= $item['location'] !== '' ? app_escape($item['location']) : '<span class="log-sub">—</span>' ?></td><?php endif; ?>
                   <td><?php if ($item['linked']): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php else: ?><?= app_escape($item['title']) ?><?php endif; ?><?= app_change_badge($item['change']) ?></td>
-                  <td class="report-nowrap"><?= $item['all_day'] ? app_escape(__('journee_entiere')) : ($item['time'] !== '' ? app_escape($item['time']) : '<span class="log-sub">—</span>') ?></td>
-                  <td><?= $item['location'] !== '' ? app_escape($item['location']) : '<span class="log-sub">—</span>' ?></td>
+                  <?php if ($showColumn('horaire')): ?><td class="report-nowrap"><?= $item['all_day'] ? app_escape(__('journee_entiere')) : ($item['time'] !== '' ? app_escape($item['time']) : '<span class="log-sub">—</span>') ?></td><?php endif; ?>
                   <td>
                     <div class="report-sections">
                       <?php if ($item['tutti']): ?>
@@ -339,6 +381,10 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
                     </div>
                   </td>
                   <td><span class="status-badge status-badge-<?= $item['status'] ?>"><?= app_escape(app_statuses()[$item['status']]) ?></span></td>
+                  <?php if ($showColumn('cachet')): ?>
+                  <?php $fee = app_event_logistics($logistics, $item['id'])['fee']; ?>
+                  <td class="amount-cell report-nowrap"><?= $fee !== null ? app_escape(app_format_amount($fee)) : '<span class="log-sub">—</span>' ?></td>
+                  <?php endif; ?>
                 </tr>
               <?php endforeach; ?>
               </tbody>
