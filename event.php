@@ -555,6 +555,11 @@ app_header($event['title'], $user);
             <dt><?= app_escape(__('lieu')) ?></dt>
             <dd><?= app_escape($location) ?></dd>
             <?php endif; ?>
+            <?php if (app_can_manage_logistics($user)): ?>
+            <?php $eventFormula = app_event_logistics(app_logistics_read(), $event['id'])['formula']; ?>
+            <dt><?= app_escape(__('formule')) ?></dt>
+            <dd><?php if ($eventFormula !== null): ?><?= app_escape(app_logistics_formulas()[$eventFormula]) ?><?php else: ?><span class="muted-copy"><?= app_escape(__('sans_formule')) ?></span><?php endif; ?></dd>
+            <?php endif; ?>
             <?php if ($validUrl): ?>
             <dt><?= app_escape(__('lien')) ?></dt>
             <dd><a class="page-switch" href="<?= app_escape($url) ?>" target="_blank" rel="noopener noreferrer"><?= app_escape(__('savoir_plus')) ?> <span aria-hidden="true">↗</span></a></dd>

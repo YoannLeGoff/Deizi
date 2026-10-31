@@ -31,6 +31,7 @@ const RIGHTS_MATRIX = [
     'Dates' => [
         ['Créer et modifier des dates (y compris « Feuille de route non disponible »)', [false, 'Son périmètre uniquement', true, true, true]],
         ['Indiquer qu’une date nécessite un suivi logistique', [false, 'Ses nouvelles dates n’en ont pas', true, true, true]],
+        ['Choisir la formule d’une date (formulaire de la date ou Logistique)', [false, false, false, true, true]],
         ['Choisir si une date est « réservée » à ses sous-sections', [false, 'Ses nouvelles dates le sont toujours', true, true, true]],
         ['Ouvrir une date réservée à des sous-sections hors de son périmètre', [false, true, true, true, true]],
         ['Supprimer des dates (console dédiée)', [false, false, false, false, true]],

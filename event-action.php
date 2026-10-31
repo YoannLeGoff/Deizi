@@ -317,6 +317,20 @@ if (!$found) {
 }
 app_delete_upload($obsoleteQr);
 array_map('app_delete_roadmap_document', $obsoleteDocuments);
+// Formula of the date, chosen in the form by logisticians and administrators; kept with the
+// logistics follow-up of the date, where its Logistique page reads and changes it too.
+if (app_can_manage_logistics($user) && array_key_exists('formula', $_POST)) {
+    $formula = is_string($_POST['formula']) && isset(app_logistics_formulas()[$_POST['formula']]) ? $_POST['formula'] : null;
+    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($savedEventId, $formula): array {
+        $entry = is_array($logistics[$savedEventId] ?? null) ? $logistics[$savedEventId] : [];
+        if (($entry['formula'] ?? null) === $formula) {
+            return $logistics;
+        }
+        $entry['formula'] = $formula;
+        $logistics[$savedEventId] = $entry;
+        return $logistics;
+    });
+}
 app_flash(
     $eventId === '' ? __('date_ete_ajoutee_phrase') : __('date_ete_mise_jour_phrase'),
     'success',

@@ -176,6 +176,19 @@ app_header('Gestion des dates', $user);
               <strong><?= app_escape(__('suivi_logistique')) ?></strong> <?= app_escape(__('date_apparait_dans_page_logistique_contrat')) ?>
             </label>
             <?php endif; ?>
+            <?php // Formula of the date (logisticians and administrators), the same as in its Logistique page. ?>
+            <?php if (app_can_manage_logistics($user)): ?>
+            <?php $formulas = app_logistics_formulas(); ?>
+            <?php $eventFormula = $editing !== null ? app_event_logistics(app_logistics_read(), (string) $editing['id'])['formula'] : null; ?>
+            <label for="event-formula"><?= app_escape(__('formule')) ?></label>
+            <select id="event-formula" name="formula">
+              <option value=""><?= app_escape(__('aucune')) ?></option>
+              <?php foreach ($formulas as $formulaKey => $formulaLabel): ?>
+              <option value="<?= app_escape($formulaKey) ?>"<?= $eventFormula === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+            <?php endif; ?>
             <label class="active-toggle event-tutti-option">
               <input type="checkbox" name="tutti" value="1"<?= ($editing['tutti'] ?? false) === true ? ' checked' : '' ?>>
               <strong><?= app_escape(__('tutti')) ?></strong> <?= app_escape(__('afficher_tutti_place_sections_dans_vues')) ?>
