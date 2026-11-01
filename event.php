@@ -132,9 +132,9 @@ app_header($event['title'], $user);
         </div>
         <div class="section-heading">
           <div>
-            <h1><?= app_escape($event['title']) ?><span class="heading-dot">.</span><?= $changeNotice !== null && $changeNotice['type'] === 'changed' ? app_change_badge($changeNotice) : '' ?></h1>
+            <h1><?= app_escape($event['title']) ?><span class="heading-dot">.</span><?= app_change_badge($changeNotice) ?></h1>
             <?php if ($changeNotice !== null): ?>
-            <p class="change-notice"><?= $changeNotice['type'] === 'new' ? app_change_badge($changeNotice) . ' ' . app_escape(__('nouvelle_date_depuis_votre_derniere_visite_phrase')) : app_escape(__('modifie_depuis_votre_derniere_consultation_fields_phrase', ['fields' => implode(', ', array_map('app_label', $changeNotice['fields']))])) ?></p>
+            <p class="change-notice"><?= $changeNotice['type'] === 'new' ? app_escape(__('nouvelle_date_depuis_votre_derniere_visite_phrase')) : app_escape(__('modifie_depuis_votre_derniere_consultation_fields_phrase', ['fields' => implode(', ', array_map('app_label', $changeNotice['fields']))])) ?></p>
             <?php endif; ?>
           </div>
           <div class="page-actions">
