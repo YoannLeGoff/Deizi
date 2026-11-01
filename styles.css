@@ -470,6 +470,9 @@ a.semester-event:hover { text-decoration: underline; }
 .report-date, .report-nowrap { white-space: nowrap; }
 .report-sections { display: flex; flex-wrap: wrap; gap: 4px; }
 .report-list .status-badge { margin-top: 0; }
+/* Fee of the dates (logistics column), smaller than the rest of the row. */
+.report-list .amount-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.report-list td.amount-cell { font-size: 11px; }
 .planning-dot { display: inline-block; width: 8px; height: 8px; background: var(--red); border-radius: 50%; }
 .planning-dot-pending { background: var(--status-pending-accent); }
 .planning-dot-confirmed { background: var(--status-confirmed-accent); }
@@ -1194,6 +1197,7 @@ h1 .change-dot { width: 12px; height: 12px; margin-left: 4px; vertical-align: .9
   .reporting-panel { padding: 0; border: 0; }
   .report-list { font-size: 10px; }
   .report-list td { padding: 4px 6px; }
+  .report-list td.amount-cell { font-size: 9px; }
   .report-month-row th { padding: 8px 6px 3px; font-size: 12px; }
   .report-row td:first-child, .report-list .status-badge, .report-list .section-tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .report-month-row { break-after: avoid; }
