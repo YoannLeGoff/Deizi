@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 // "Vues avancées" (menu "Vues"), for every member, one tab per view over 12 rolling months:
 // the list of the dates, and the planning (one column per month, one page per six months).
+// Logisticians and administrators also have the board view ("Conseil d'administration"): the
+// upcoming dates, from today on, with their place, title, audience and comment.
 // As on the agenda, artists only see the dates and sections that concern them.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
@@ -12,12 +14,21 @@ const REPORTING_DEFAULT_COLUMNS = ['lieu', 'horaire'];
 const REPORTING_VIEWS = [
     'liste' => 'Liste des dates',
     'planning' => 'Planning annuel',
+    'ca' => 'Conseil d’administration',
 ];
 
 $timezone = new DateTimeZone('Europe/Paris');
 $today = new DateTimeImmutable('today', $timezone);
 $viewInput = $_GET['vue'] ?? '';
 $view = is_string($viewInput) && isset(REPORTING_VIEWS[$viewInput]) ? $viewInput : 'liste';
+// The board view shows the formulas (logistics data): logisticians and administrators only.
+$canSeeLogistics = in_array($user['role'], LOGISTICS_ROLES, true);
+$reportViews = array_keys(array_filter(REPORTING_VIEWS, static fn (string $label, string $key): bool => $key !== 'ca' || $canSeeLogistics, ARRAY_FILTER_USE_BOTH));
+if (!in_array($view, $reportViews, true)) {
+    $view = 'liste';
+}
+// The board view lists every date from today on, whatever the period.
+$upcomingOnly = $view === 'ca';
 
 // Period: 12 months from "debut" (YYYY-MM), from January of "annee" for older links, or from the current month.
 $currentMonthStart = $today->modify('first day of this month');
@@ -108,7 +119,6 @@ $showAllInformation = !$filterActive || ($filterInput['infos'] ?? false) === tru
 $showReserved = !$filterActive || ($filterInput['reservees'] ?? false) === true;
 // Formulas of the dates (logistics): logisticians and administrators can keep only some of them;
 // "_none" stands for the dates without formula. All are shown by default.
-$canSeeLogistics = in_array($user['role'], LOGISTICS_ROLES, true);
 $formulaOptions = $canSeeLogistics ? app_logistics_formulas() + ['_none' => __('sans_formule')] : [];
 $selectedFormulas = $filterActive && is_array($filterInput['formule'] ?? null)
     ? app_clean_choices($filterInput['formule'], $formulaOptions)
@@ -173,8 +183,10 @@ $matchesSections = static function (array $event) use ($selectedLeaves, $selecte
     return false;
 };
 
-// Dates of the period (a date over several days counts if one of its days falls in it),
-// and the same dates by day ("Y-m-d" => list) for the planning.
+// Dates of the period (a date over several days counts if one of its days falls in it), or the
+// upcoming ones for the board view, and the same dates by day ("Y-m-d" => list) for the planning.
+$rangeStart = $upcomingOnly ? $today : $periodStart;
+$rangeEnd = $upcomingOnly ? null : $periodEnd;
 $periodEvents = [];
 $eventsByDay = [];
 $statusCounts = array_fill_keys(array_keys(EVENT_STATUSES), 0);
@@ -199,7 +211,7 @@ foreach ($sourceEvents as $event) {
     }
     $end = app_parse_date($event['end_date'] ?? null);
     $end = $end !== null && $end >= $start ? $end : $start;
-    if ($end < $periodStart || $start > $periodEnd) {
+    if ($end < $rangeStart || ($rangeEnd !== null && $start > $rangeEnd)) {
         continue;
     }
     $status = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
@@ -225,13 +237,13 @@ foreach ($sourceEvents as $event) {
     // "Nouveau" / "Modifié" only on the dates the member can open.
     $item['change'] = $item['linked'] ? app_event_change_notice($event, $user, $seenState) : null;
     $shown = false;
-    for ($day = max($start, $periodStart); $day <= min($end, $periodEnd, $start->modify('+60 days')); $day = $day->modify('+1 day')) {
+    for ($day = max($start, $periodStart); !$upcomingOnly && $day <= min($end, $periodEnd, $start->modify('+60 days')); $day = $day->modify('+1 day')) {
         // The label is written on the first day of the date within the period; following days are only coloured.
         $eventsByDay[$day->format('Y-m-d')][] = $item + ['first' => !$shown];
         $shown = true;
     }
-    $listedMonth = max($start, $periodStart)->format('Y-m');
-    $monthCounts[$listedMonth]++;
+    $listedMonth = max($start, $rangeStart)->format('Y-m');
+    $monthCounts[$listedMonth] = ($monthCounts[$listedMonth] ?? 0) + 1;
     $periodEvents[] = $item + [
         'start' => $start,
         'sort' => app_event_sort_key($event),
@@ -244,6 +256,7 @@ foreach ($sourceEvents as $event) {
         // Sections whose code is written in the planning label (none for a "Tutti" date).
         'coded_sections' => $codedSections,
         'tutti' => $isTutti,
+        'comment' => app_event_comment($event),
     ];
 }
 usort($periodEvents, static fn (array $first, array $second): int => $first['sort'] <=> $second['sort']);
@@ -284,7 +297,11 @@ $sectionSummary .= $showReserved ? '' : __('sans_dates_reservees');
 $sectionSummary .= $filtersFormulas ? __('formules_resume', ['n' => count($selectedFormulas), 'total' => count($formulaOptions)]) : '';
 
 // Names of the views, in the language of the page.
-$viewLabel = static fn (string $view): string => $view === 'planning' ? __('planning_annuel') : __('liste_dates');
+$viewLabel = static fn (string $view): string => match ($view) {
+    'planning' => __('planning_annuel'),
+    'ca' => __('conseil_administration'),
+    default => __('liste_dates'),
+};
 
 app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
 ?>
@@ -302,6 +319,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
           </div>
         </div>
 
+        <?php if (!$upcomingOnly): ?>
         <div class="planning-toolbar">
           <nav class="planning-years" aria-label="<?= app_escape(__('changer_periode')) ?>">
             <a class="secondary-button compact-button" href="<?= app_escape($reportUrl($view, $periodStart->modify('-12 months'))) ?>" title="<?= app_escape(__('reculer_dun_an')) ?>"><?= app_escape(__('1_an_2')) ?></a>
@@ -314,6 +332,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             <?php endif; ?>
           </nav>
         </div>
+        <?php endif; ?>
 
         <?php // Kept open after a change of the filter (each box applies it at once, see menu.js). ?>
         <details class="report-filters"<?= isset($_GET['ouvert']) ? ' open' : '' ?>>
@@ -398,14 +417,14 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
         </details>
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('rapports')) ?>">
-          <?php foreach (array_keys(REPORTING_VIEWS) as $tabView): ?>
+          <?php foreach ($reportViews as $tabView): ?>
           <a class="detail-tab" href="<?= app_escape($reportUrl($tabView, $periodStart)) ?>"<?= $view === $tabView ? ' aria-current="page"' : '' ?>><?= app_escape($viewLabel($tabView)) ?></a>
           <?php endforeach; ?>
         </nav>
 
         <section class="management-panel detail-panel has-tabs reporting-panel" aria-label="<?= app_escape($viewLabel($view)) ?>">
           <div class="planning-summary">
-            <p><?= app_escape(__n('date_affichee_periode_period', 'dates_affichees_periode_period', $totalEvents, ['period' => $periodLabel])) ?> · <?= app_escape($sectionSummary) ?></p>
+            <p><?= app_escape($upcomingOnly ? __n('date_a_venir', 'dates_a_venir', $totalEvents) : __n('date_affichee_periode_period', 'dates_affichees_periode_period', $totalEvents, ['period' => $periodLabel])) ?> · <?= app_escape($sectionSummary) ?></p>
             <ul class="planning-legend" aria-label="<?= app_escape(__('legende_statuts')) ?>">
               <?php foreach (app_statuses() as $status => $label): ?>
               <li class="<?= in_array($status, $selectedStatuses, true) ? '' : 'is-hidden-status' ?>"<?= in_array($status, $selectedStatuses, true) ? '' : ' title="' . app_escape(__('masque_filtre')) . '"' ?>><span class="planning-dot planning-dot-<?= $status ?>" aria-hidden="true"></span><?= app_escape($label) ?> <span class="planning-legend-count"><?= $statusCounts[$status] ?></span></li>
@@ -413,7 +432,56 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             </ul>
           </div>
 
-          <?php if ($view === 'liste'): ?>
+          <?php if ($view === 'ca'): ?>
+          <?php if ($periodEvents === []): ?>
+          <p class="muted-copy"><?= app_escape(__('aucune_date_a_venir_filtres')) ?></p>
+          <?php else: ?>
+          <div class="log-scroll">
+            <table class="report-list report-board">
+              <thead>
+                <tr>
+                  <th scope="col"><?= app_escape(__('date')) ?></th>
+                  <th scope="col"><?= app_escape(__('lieu')) ?></th>
+                  <th scope="col"><?= app_escape(__('evenement')) ?></th>
+                  <th scope="col"><?= app_escape(__('diffusion')) ?></th>
+                  <th scope="col"><?= app_escape(__('commentaire')) ?></th>
+                </tr>
+              </thead>
+              <?php $currentMonth = null; ?>
+              <?php foreach ($periodEvents as $item): ?>
+              <?php if ($item['month'] !== $currentMonth): ?>
+              <?php if ($currentMonth !== null): ?></tbody><?php endif; ?>
+              <?php $currentMonth = $item['month']; ?>
+              <tbody>
+                <tr class="report-month-row"><th scope="rowgroup" colspan="5"><?= app_escape($monthNames[(int) substr($currentMonth, 5)] . ' ' . substr($currentMonth, 0, 4)) ?> <span><?= app_escape(__n('date_2', 'n_dates', $monthCounts[$currentMonth])) ?></span></th></tr>
+              <?php endif; ?>
+                <tr class="report-row status-<?= $item['status'] ?>">
+                  <td class="report-date">
+                    <?= app_escape(app_weekday_short((int) $item['start']->format('N')) . ' ' . $item['start']->format('d/m/Y')) ?>
+                    <?php if ($item['end'] !== null): ?><span class="log-sub">→ <?= app_escape(app_weekday_short((int) $item['end']->format('N')) . ' ' . $item['end']->format('d/m/Y')) ?></span><?php endif; ?>
+                  </td>
+                  <td><?= $item['location'] !== '' ? app_escape($item['location']) : '<span class="log-sub">—</span>' ?></td>
+                  <td><?php if ($item['linked']): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php else: ?><?= app_escape($item['title']) ?><?php endif; ?><?= app_change_badge($item['change']) ?></td>
+                  <td>
+                    <div class="report-sections">
+                      <?php if ($item['tutti']): ?>
+                      <span class="section-tag tag-tutti tag-<?= app_escape($tuttiColor) ?>"><?= app_escape(__('tutti')) ?></span>
+                      <?php else: ?>
+                      <?php foreach ($item['sections'] as $sectionId): ?>
+                      <span class="section-tag <?= app_escape(app_section_css_class($sectionId)) ?>"><?= app_escape($sectionLabels[$sectionId]) ?></span>
+                      <?php endforeach; ?>
+                      <?php endif; ?>
+                    </div>
+                  </td>
+                  <td class="report-comment"><?= $item['comment'] !== '' ? nl2br(app_escape($item['comment']), false) : '<span class="log-sub">—</span>' ?></td>
+                </tr>
+              <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <?php endif; ?>
+
+          <?php elseif ($view === 'liste'): ?>
           <?php if ($periodEvents === []): ?>
           <p class="muted-copy"><?= app_escape(__('aucune_date_correspond_filtres_periode_period', ['period' => $periodLabel])) ?></p>
           <?php else: ?>

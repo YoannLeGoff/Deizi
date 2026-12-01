@@ -77,30 +77,7 @@ if ($action === 'save_status') {
         app_redirect($returnUrl);
     }
     $eventStatus = $logisticsStatuses[$status][2];
-    $impersonator = app_impersonator();
-    $changed = false;
-    update_json_file(app_data_path('events.json'), static function (array $events) use ($eventId, $eventStatus, $user, $impersonator, $now, &$changed): array {
-        foreach ($events as &$event) {
-            if (is_array($event) && ($event['id'] ?? null) === $eventId && ($event['status'] ?? 'pending') !== $eventStatus) {
-                $before = $event;
-                $event['status'] = $eventStatus;
-                $event = app_event_record_change($before, $event, $user, $now);
-                $logEntry = app_event_log_entry($before, $event, $user, $impersonator);
-                if ($logEntry !== null) {
-                    app_attendance_log_append([$logEntry]);
-                }
-                $changed = true;
-            }
-        }
-        unset($event);
-        return $events;
-    });
-    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($eventId, $status): array {
-        $entry = is_array($logistics[$eventId] ?? null) ? $logistics[$eventId] : [];
-        $entry['status'] = $status;
-        $logistics[$eventId] = $entry;
-        return $logistics;
-    });
+    $changed = app_logistics_set_status($eventId, $status, $user, app_impersonator()) === true;
     [$code, $label] = $logisticsStatuses[$status];
     app_flash($changed
         ? __('statut_logistique_code_label_statut_date', ['code' => $code, 'label' => $label, 'status' => app_statuses()[$eventStatus]])
@@ -225,68 +202,17 @@ if (!is_string($quoteId)) {
 // While published, only the follow-up (status, accepted option, internal note) can change.
 if (in_array($action, ['publish_quote', 'unpublish_quote', 'save_quote_tracking'], true)) {
     $viewUrl = 'logistics-quote.php?' . http_build_query(['event' => $eventId, 'devis' => $quoteId]);
-    $events = read_json_file(app_data_path('events.json'));
-    $event = array_values(array_filter($events, static fn (mixed $item): bool => is_array($item) && ($item['id'] ?? null) === $eventId))[0] ?? [];
-    $issuer = app_quote_issuer();
     $trackingStatus = $_POST['status'] ?? '';
     $trackingOption = $_POST['accepted_option'] ?? '';
-    $trackingNote = app_clean_text($_POST['note'] ?? '', 1000);
     if ($action === 'save_quote_tracking' && !is_string($trackingStatus)) {
         http_response_code(400);
         exit(__('demande_invalide_phrase'));
     }
-    $error = null;
-    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($eventId, $quoteId, $action, $event, $issuer, $user, $now, $trackingStatus, $trackingOption, $trackingNote, &$error): array {
-        $entry = is_array($logistics[$eventId] ?? null) ? $logistics[$eventId] : [];
-        $quotes = is_array($entry['quotes'] ?? null) ? array_values($entry['quotes']) : [];
-        $quote = null;
-        foreach (app_event_logistics([$eventId => $entry], $eventId)['quotes'] as $candidate) {
-            if ($candidate['id'] === $quoteId && $candidate['kind'] === 'sent' && app_quote_is_generated($candidate)) {
-                $quote = $candidate;
-            }
-        }
-        if ($quote === null) {
-            $error = __('ce_devis_nexiste_plus_phrase');
-            return $logistics;
-        }
-        if ($action === 'save_quote_tracking' && !isset(app_quote_selectable_statuses($quote['share'] !== null)[$trackingStatus])) {
-            $error = __('ce_statut_nest_possible_ce_devis');
-            return $logistics;
-        }
-        foreach ($quotes as &$stored) {
-            if (!is_array($stored) || ($stored['id'] ?? null) !== $quoteId) {
-                continue;
-            }
-            if ($action === 'publish_quote') {
-                $stored['share'] = [
-                    'token' => bin2hex(random_bytes(24)),
-                    'published_at' => $now,
-                    'published_by' => (string) $user['username'],
-                    'document' => app_quote_document($quote, $event, $issuer),
-                ];
-                // A draft becomes published; a declined or validated quote keeps its status.
-                if ($quote['status_type'] === 'draft') {
-                    $stored['status'] = app_quote_status_default('published');
-                }
-            } elseif ($action === 'unpublish_quote') {
-                unset($stored['share']);
-                if ($quote['status_type'] === 'published') {
-                    $stored['status'] = app_quote_status_default('draft');
-                }
-            } else {
-                $optionCount = count($quote['groups']);
-                $stored['status'] = $trackingStatus;
-                $stored['accepted_option'] = is_string($trackingOption) && ctype_digit($trackingOption) && (int) $trackingOption < $optionCount ? (int) $trackingOption : null;
-                $stored['note'] = $trackingNote;
-                $stored['updated_at'] = $now;
-                $stored['updated_by'] = (string) $user['username'];
-            }
-        }
-        unset($stored);
-        $entry['quotes'] = $quotes;
-        $logistics[$eventId] = $entry;
-        return $logistics;
-    });
+    $error = app_quote_follow_up($eventId, $quoteId, $action, $user, [
+        'status' => $trackingStatus,
+        'accepted_option' => is_string($trackingOption) && ctype_digit($trackingOption) ? (int) $trackingOption : null,
+        'note' => app_clean_text($_POST['note'] ?? '', 1000),
+    ]);
     if ($error !== null) {
         app_flash($error, 'error');
         app_redirect(app_logistics_tab_url($eventId, 'organisateurs'));

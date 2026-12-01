@@ -51,6 +51,9 @@ if ($quote !== null && !app_quote_is_generated($quote)) {
 }
 
 if ($editing):
+    // First option of a new quote: the default tariff of the date's formula while no contract is
+    // entered, otherwise a single line at the contract amount (or the fee).
+    $templateGroup = $followUp['contract'] === null && $followUp['formula'] !== null ? app_quote_template_group($followUp['formula']) : null;
     $form = $quote ?? [
         'party' => '',
         'client_address' => '',
@@ -58,7 +61,7 @@ if ($editing):
         'date' => (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d'),
         'due' => $issuer['due'],
         'accepted_option' => null,
-        'groups' => [['title' => app_site_text('option_n', ['n' => 1]), 'lines' => [['label' => app_site_text('prestation'), 'detail' => '', 'quantity' => 1, 'unit' => $followUp['contract'] ?? $followUp['fee']]]]],
+        'groups' => [$templateGroup ?? ['title' => app_site_text('option_n', ['n' => 1]), 'lines' => [['label' => app_site_text('prestation'), 'detail' => '', 'quantity' => 1, 'unit' => $followUp['contract'] ?? $followUp['fee']]]]],
         'conditions' => $issuer['conditions'],
         'status' => app_quote_status_default('draft'),
         'note' => '',

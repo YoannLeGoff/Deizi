@@ -32,6 +32,16 @@ $tab = $editing !== null ? 'edit' : match ($_GET['onglet'] ?? '') {
     default => 'list',
 };
 $sectionLabels = app_section_labels();
+// "Afficher uniquement les dates à venir" (ticked by default), shared by the list and the attendance
+// table: a date counts as upcoming until its last day.
+$showPast = ($_GET['periode'] ?? '') === 'toutes';
+$todayKey = (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
+$listedEvents = $showPast ? $events : array_values(array_filter($events, static function (array $event) use ($todayKey): bool {
+    $last = is_string($event['end_date'] ?? null) && $event['end_date'] !== '' ? $event['end_date'] : (string) ($event['date'] ?? '');
+    return $last >= $todayKey;
+}));
+// From the oldest date to the furthest one, by day then start time (as on every listing).
+usort($listedEvents, 'app_compare_events');
 $eventStatus = is_array($editing)
     && isset($editing['status'])
     && is_string($editing['status'])
@@ -106,17 +116,21 @@ app_header('Gestion des dates', $user);
         </div>
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('gestion_dates')) ?>">
-          <a class="detail-tab" href="manage-events.php"<?= $tab === 'list' ? ' aria-current="page"' : '' ?>><?= app_escape(__('dates_enregistrees')) ?> <span class="count-badge"><?= count($events) ?></span></a>
-          <a class="detail-tab" href="<?= app_escape(app_matrix_tab_url()) ?>"<?= $tab === 'presences' ? ' aria-current="page"' : '' ?>><?= app_escape(__('tableau_presence')) ?></a>
+          <a class="detail-tab" href="manage-events.php<?= $showPast ? '?periode=toutes' : '' ?>"<?= $tab === 'list' ? ' aria-current="page"' : '' ?>><?= app_escape(__('dates_enregistrees')) ?> <span class="count-badge"><?= count($listedEvents) ?></span></a>
+          <a class="detail-tab" href="<?= app_escape(app_matrix_tab_url($showPast)) ?>"<?= $tab === 'presences' ? ' aria-current="page"' : '' ?>><?= app_escape(__('tableau_presence')) ?></a>
           <a class="detail-tab" href="manage-events.php?onglet=ajouter"<?= $tab === 'add' ? ' aria-current="page"' : '' ?>><?= app_escape(__('plus_ajouter_date')) ?></a>
           <?php if ($editing !== null): ?>
           <a class="detail-tab" href="manage-events.php?edit=<?= rawurlencode((string) $editing['id']) ?>" aria-current="page"><?= app_escape(__('modifier_title', ['title' => app_truncate((string) ($editing['title'] ?? ''), 40)])) ?></a>
+          <?php endif; ?>
+          <?php // On the line of the tabs, at the right; for the list and the attendance table only. ?>
+          <?php if ($tab === 'list' || $tab === 'presences'): ?>
+          <?php app_upcoming_toggle($showPast, $tab === 'presences'); ?>
           <?php endif; ?>
         </nav>
 
         <?php if ($tab === 'presences'): ?>
         <section class="management-panel detail-panel has-tabs" aria-label="<?= app_escape(__('tableau_presence')) ?>">
-          <?php app_matrix_tab($user, ($_GET['periode'] ?? '') === 'toutes'); ?>
+          <?php app_matrix_tab($user, $showPast); ?>
         </section>
         <?php elseif ($tab !== 'list'): ?>
         <section class="management-panel detail-panel has-tabs" aria-labelledby="event-form-title">
@@ -408,9 +422,11 @@ app_header('Gestion des dates', $user);
           <h2 id="events-list-title" class="sr-only"><?= app_escape(__('dates_enregistrees')) ?></h2>
           <?php if ($events === []): ?>
           <p class="muted-copy"><?= app_escape(__('aucune_date_na_ete_ajoutee_phrase')) ?></p>
+          <?php elseif ($listedEvents === []): ?>
+          <p class="muted-copy"><?= app_escape(__('aucune_date_a_venir')) ?></p>
           <?php else: ?>
           <div class="managed-events">
-            <?php foreach ($events as $event): ?>
+            <?php foreach ($listedEvents as $event): ?>
             <article class="managed-event">
               <div>
                 <strong><?php if (is_string($event['id'] ?? null)): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?></a><?php else: ?><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?><?php endif; ?></strong>

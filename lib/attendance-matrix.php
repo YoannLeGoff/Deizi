@@ -82,6 +82,21 @@ function app_matrix_tab_url(bool $showPast = false): string
     return 'manage-events.php?onglet=presences' . ($showPast ? '&periode=toutes' : '');
 }
 
+// "Afficher uniquement les dates à venir" box of Gérer les dates, shared by the list of dates and the
+// attendance table (ticked by default; "periode=toutes" in the address when unticked). Applied at
+// once (menu.js, data-autosubmit): unticked, only the hidden "toutes" is sent.
+function app_upcoming_toggle(bool $showPast, bool $presences): void
+{
+    ?>
+          <form class="upcoming-toggle" method="get" action="manage-events.php" data-autosubmit>
+            <?php if ($presences): ?><input type="hidden" name="onglet" value="presences"><?php endif; ?>
+            <input type="hidden" name="periode" value="toutes">
+            <label class="section-assignment-option"><input type="checkbox" name="periode" value="a-venir"<?= $showPast ? '' : ' checked' ?>> <?= app_escape(__('afficher_uniquement_dates_a_venir')) ?></label>
+            <button class="secondary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
+          </form>
+<?php
+}
+
 // Statuses left out of the attendance table (prospective and turned-down requests).
 const MATRIX_HIDDEN_STATUSES = ['lead', 'refused'];
 
@@ -118,7 +133,6 @@ function app_matrix_tab(array $manager, bool $showPast): void
           <?php endif; ?>
           <div class="matrix-toolbar">
             <?php app_matrix_legend(app_can_view_history($manager)); ?>
-            <a class="section-note page-switch" href="<?= app_escape(app_matrix_tab_url(!$showPast)) ?>"><?= $showPast ? __('dates_venir_uniquement') : __('afficher_aussi_dates_passees') ?></a>
           </div>
           <?php if ($events === []): ?>
           <p class="muted-copy"><?= $showPast ? __('aucune_date_concerne_vos_sections_phrase') : __('aucune_date_venir_concerne_vos_sections_phrase') ?></p>

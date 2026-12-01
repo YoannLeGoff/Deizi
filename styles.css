@@ -469,6 +469,7 @@ a.semester-event:hover { text-decoration: underline; }
 .report-row:hover td { background: #faf8f3; }
 .report-date, .report-nowrap { white-space: nowrap; }
 .report-sections { display: flex; flex-wrap: wrap; gap: 4px; }
+.report-board .report-comment { min-width: 240px; max-width: 520px; }
 .report-list .status-badge { margin-top: 0; }
 /* Fee of the dates (logistics column), smaller than the rest of the row. */
 .report-list .amount-cell { text-align: right; font-variant-numeric: tabular-nums; }
@@ -567,6 +568,7 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .filter-button.filter-branch.is-active { color: var(--white); background: var(--red); border-color: var(--red); }
 .filter-rows { display: grid; gap: 10px; min-width: 0; }
 .response-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.upcoming-filter { margin: 0; font-size: 13px; }
 .filter-row-label { margin-right: 4px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .filter-button.filter-response { font-weight: 700; }
 .filter-response-present { color: #164b26; border-color: #82bf90; }
@@ -669,6 +671,7 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 
 .matrix-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .matrix-toolbar .section-note { margin: 0; }
+.detail-tabs .upcoming-toggle { align-self: center; margin: 0 0 0 auto; padding: 0 4px 0 16px; font-size: 13px; white-space: nowrap; }
 .matrix-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; padding: 0; color: var(--muted); font-size: 11px; font-weight: 600; list-style: none; }
 .matrix-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .matrix-legend-hint { font-weight: 400; }
@@ -769,6 +772,10 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .logistics-statuses-table input:not([type="checkbox"]), .logistics-statuses-table select { width: 100%; min-height: 34px; padding: 5px 8px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 3px; font: 13px var(--sans); }
 .logistics-statuses-table td { vertical-align: middle; }
 .logistics-statuses-table input.logistics-position { width: 76px; }
+.quote-tariff-table input { width: 100%; min-width: 140px; }
+.quote-tariff-table input.tariff-quantity { width: 70px; min-width: 0; }
+.quote-tariff-table input.tariff-amount { width: 110px; min-width: 0; text-align: right; }
+.tariff-notes { margin-top: 14px; }
 .logistics-statuses-table input.logistics-code-input { width: 80px; font-family: ui-monospace, Menlo, monospace; }
 .logistics-statuses-table tr.is-new-row td { background: var(--paper); }
 /* Workflow of the logistics statuses (Configuration > Statuts). */

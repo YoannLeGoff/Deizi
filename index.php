@@ -108,12 +108,22 @@ foreach ($events as $event) {
 
 usort($allEvents, 'app_compare_events');
 usort($upcomingEvents, 'app_compare_events');
+// "N'afficher que les dates à venir" (Filtres), ticked by default on both pages; "passees=1" in the
+// URL when unticked. A date counts as upcoming until its last day.
+$showPast = ($_GET['passees'] ?? '') === '1';
 $listedEvents = $showAllEvents
     ? $allEvents
     : array_values(array_filter(
-        $upcomingEvents,
+        $allEvents,
         static fn (array $event): bool => !in_array($event['status'], HOME_HIDDEN_STATUSES, true)
     ));
+if (!$showPast) {
+    $listedEvents = array_values(array_filter(
+        $listedEvents,
+        static fn (array $event): bool => ($event['end_date_object'] ?? $event['date_object']) >= $today
+    ));
+}
+$eventsBeforeYears = $listedEvents;
 // Full agenda: filter on the years of the dates (year of their first day). By default, the current
 // year and the following ones; "annees" in the URL holds the chosen years ("" when none is chosen).
 $availableYears = [];
@@ -150,9 +160,10 @@ $visibleEvents = array_values(array_filter(
 
 // $presence: false keeps the current answer filter, null removes it, a response sets it.
 // $years: null keeps the current years of the full agenda, an array sets them.
+// The past dates choice ("passees") is kept.
 function sectionUrl(string $section, string|false|null $presence = false, ?array $years = null): string
 {
-    global $showAllEvents, $presenceFilter, $selectedYears, $defaultYears;
+    global $showAllEvents, $presenceFilter, $selectedYears, $defaultYears, $showPast;
 
     $query = 'section=' . rawurlencode($section);
     $presence = $presence === false ? $presenceFilter : $presence;
@@ -163,6 +174,9 @@ function sectionUrl(string $section, string|false|null $presence = false, ?array
     sort($years);
     if ($showAllEvents && $years !== $defaultYears) {
         $query .= '&annees=' . implode(',', $years);
+    }
+    if ($showPast) {
+        $query .= '&passees=1';
     }
 
     return ($showAllEvents ? 'agenda.php' : 'index.php') . '?' . $query . '#agenda';
@@ -493,10 +507,11 @@ function announcementCard(array $announcement, array $user, array $authors, bool
             // Filters folded in an accordion, open while a filter other than the default one is
             // active; its title sums up what is shown.
             $activeFilters = array_filter([
+                $showPast ? __('dates_passees_comprises') : null,
                 $presenceFilter !== null ? app_attendance_filters()[$presenceFilter] : null,
                 $activeSection === 'Toutes' ? __('toutes_sections') : ($sectionLabels[$activeSection] ?? null),
             ]);
-            $filtersOpen = $presenceFilter !== null || $activeSection !== $defaultSection;
+            $filtersOpen = $showPast || $presenceFilter !== null || $activeSection !== $defaultSection;
         ?>
         <details class="filters-accordion"<?= $filtersOpen ? ' open' : '' ?>>
           <summary>
@@ -505,6 +520,15 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           </summary>
         <nav class="filters" aria-label="<?= app_escape(__('filtrer_dates')) ?>">
           <div class="filter-rows">
+          <?php // Applied at once (menu.js, data-autosubmit): unticked, only the hidden "passees=1" is sent. ?>
+          <form class="response-filters upcoming-filter" method="get" action="<?= $showAllEvents ? 'agenda.php' : 'index.php' ?>#agenda" data-autosubmit>
+            <input type="hidden" name="section" value="<?= app_escape($activeSection) ?>">
+            <?php if ($presenceFilter !== null): ?><input type="hidden" name="presence" value="<?= app_escape($presenceFilter) ?>"><?php endif; ?>
+            <?php if ($showAllEvents && $selectedYears !== $defaultYears): ?><input type="hidden" name="annees" value="<?= app_escape(implode(',', $selectedYears)) ?>"><?php endif; ?>
+            <input type="hidden" name="passees" value="1">
+            <label class="section-assignment-option"><input type="checkbox" name="passees" value="0"<?= $showPast ? '' : ' checked' ?>> <?= app_escape(__('nafficher_que_dates_a_venir')) ?></label>
+            <button class="secondary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
+          </form>
           <?php if ($canFilterPresence): ?>
           <div class="response-filters" role="group" aria-label="<?= app_escape(__('filtrer_selon_mes_reponses')) ?>">
             <span class="filter-row-label"><?= app_escape(__('mes_reponses')) ?></span>
@@ -602,6 +626,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
               <input type="hidden" name="section" value="<?= app_escape($activeSection) ?>">
               <?php if ($presenceFilter !== null): ?><input type="hidden" name="presence" value="<?= app_escape($presenceFilter) ?>"><?php endif; ?>
               <?php if ($showAllEvents && $selectedYears !== $defaultYears): ?><input type="hidden" name="annees" value="<?= app_escape(implode(',', $selectedYears)) ?>"><?php endif; ?>
+              <?php if ($showPast): ?><input type="hidden" name="passees" value="1"><?php endif; ?>
               <span class="attendance-label"><?= app_escape(__('ma_reponse')) ?></span>
               <div class="attendance-options" role="group" aria-label="<?= app_escape(__('votre_reponse_title', ['title' => $event['title']])) ?>">
                 <?php foreach ($attendanceOptions as $response => $label): ?>
@@ -642,6 +667,8 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           </article>
           <?php endforeach; ?>
         </div>
+        <?php elseif (!$showPast && $eventsBeforeYears === [] && $allEvents !== []): ?>
+        <p class="no-filter-results"><?= app_escape(__('aucune_date_a_venir_agenda')) ?></p>
         <?php elseif ($showAllEvents && $listedEvents === [] && $allEvents !== []): ?>
         <p class="no-filter-results"><?= $selectedYears === [] ? __('selectionnez_moins_annee_afficher_dates') : __('aucune_date_annees_selectionnees_phrase') ?></p>
         <?php elseif ($listedEvents === []): ?>

@@ -100,4 +100,5 @@ $presenceInput = $_POST['presence'] ?? '';
 $presenceQuery = is_string($presenceInput) && isset(ATTENDANCE_FILTERS[$presenceInput]) ? '&presence=' . $presenceInput : '';
 $yearsInput = $_POST['annees'] ?? null;
 $yearsQuery = $page === 'agenda.php' && is_string($yearsInput) && preg_match('/^[0-9,]{0,100}$/', $yearsInput) === 1 ? '&annees=' . $yearsInput : '';
-app_redirect($page . '?section=' . rawurlencode($returnSection) . $presenceQuery . $yearsQuery . '#event-' . rawurlencode($eventId));
+$pastQuery = ($_POST['passees'] ?? '') === '1' ? '&passees=1' : '';
+app_redirect($page . '?section=' . rawurlencode($returnSection) . $presenceQuery . $yearsQuery . $pastQuery . '#event-' . rawurlencode($eventId));
