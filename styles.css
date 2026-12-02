@@ -713,9 +713,9 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .matrix-subsection-row th { min-width: 180px; font-weight: 700; }
 .matrix-subsection-row .count-badge { width: auto; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; font-size: 10px; }
 .matrix-count { color: #164b26; font-size: 10px; font-weight: 700; }
-.matrix-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: inherit; background: none; border: 0; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
-.matrix-toggle-caret { width: 0; height: 0; border-top: 5px solid currentColor; border-right: 4px solid transparent; border-left: 4px solid transparent; transition: transform .15s; }
-.matrix-subsection.is-collapsed .matrix-toggle-caret { transform: rotate(-90deg); }
+.matrix-fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: inherit; background: none; border: 0; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.matrix-fold-caret { width: 0; height: 0; border-top: 5px solid currentColor; border-right: 4px solid transparent; border-left: 4px solid transparent; transition: transform .15s; }
+.matrix-subsection.is-collapsed .matrix-fold-caret { transform: rotate(-90deg); }
 .matrix-subsection.is-collapsed > tr:not(.matrix-subsection-row) { display: none; }
 .matrix-guest-row th { padding: 6px 12px; color: var(--muted); background: #f8f6f1; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-align: left; text-transform: uppercase; border-top: 1px dashed #d8d2c4; }
 .matrix-guest-row th > span { position: sticky; left: 12px; }

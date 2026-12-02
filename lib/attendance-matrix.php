@@ -373,7 +373,7 @@ function app_matrix_render(array $manager, array $events, array $members, string
               <?php $childMembers = app_sort_section_members(array_filter($members, static fn (array $member): bool => in_array($child, $member['leaves'], true)), $child); ?>
               <tbody class="matrix-subsection" data-matrix-subsection>
                 <tr class="matrix-subsection-row">
-                  <th scope="rowgroup"><button class="matrix-toggle" type="button" aria-expanded="true" data-matrix-toggle title="<?= app_escape(__('replier_deplier_sous_section')) ?>"><span class="matrix-toggle-caret" aria-hidden="true"></span><?= app_escape($sectionLabels[$child]) ?> <span class="count-badge"><?= count($childMembers) ?></span></button></th>
+                  <th scope="rowgroup"><button class="matrix-fold" type="button" aria-expanded="true" data-matrix-toggle title="<?= app_escape(__('replier_deplier_sous_section')) ?>"><span class="matrix-fold-caret" aria-hidden="true"></span><?= app_escape($sectionLabels[$child]) ?> <span class="count-badge"><?= count($childMembers) ?></span></button></th>
                   <?php foreach ($events as $event): ?>
                   <?php if (in_array($child, $event['leaves'], true) && $childMembers !== []): ?>
                   <?php $presentCount = count(array_filter($childMembers, static fn (array $member): bool => app_matrix_response($event, $member['id']) === 'present')); ?>
