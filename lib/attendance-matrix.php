@@ -17,15 +17,16 @@ function app_matrix_members(array $manager): array
         if ($leaves !== []) {
             $members[$account['id']] = [
                 'id' => $account['id'],
-                'username' => $account['username'],
+                'name' => app_user_display_name($account),
                 'role' => $account['role'],
                 'sections' => $account['sections'] ?? [],
                 'section_leads' => $account['section_leads'] ?? [],
+                'guest' => ($account['guest'] ?? false) === true,
                 'leaves' => $leaves,
             ];
         }
     }
-    uasort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+    uasort($members, 'app_compare_display_names');
     return $members;
 }
 
@@ -361,15 +362,18 @@ function app_matrix_render(array $manager, array $events, array $members, string
                   <?php endforeach; ?>
                 </tr>
               </thead>
-              <tbody>
-                <?php foreach ($branches as $branch => $children): ?>
+              <?php // One tbody per sub-section: its heading row folds and unfolds its members (accordion, open by default). ?>
+              <?php foreach ($branches as $branch => $children): ?>
+              <tbody class="matrix-branch">
                 <tr class="matrix-branch-row">
                   <th scope="rowgroup" colspan="<?= count($events) + 1 ?>"><span><?= app_escape($sectionLabels[$branch]) ?></span></th>
                 </tr>
-                <?php foreach ($children as $child): ?>
-                <?php $childMembers = app_sort_section_members(array_filter($members, static fn (array $member): bool => in_array($child, $member['leaves'], true)), $child); ?>
+              </tbody>
+              <?php foreach ($children as $child): ?>
+              <?php $childMembers = app_sort_section_members(array_filter($members, static fn (array $member): bool => in_array($child, $member['leaves'], true)), $child); ?>
+              <tbody class="matrix-subsection" data-matrix-subsection>
                 <tr class="matrix-subsection-row">
-                  <th scope="rowgroup"><?= app_escape($sectionLabels[$child]) ?> <span class="count-badge"><?= count($childMembers) ?></span></th>
+                  <th scope="rowgroup"><button class="matrix-toggle" type="button" aria-expanded="true" data-matrix-toggle title="<?= app_escape(__('replier_deplier_sous_section')) ?>"><span class="matrix-toggle-caret" aria-hidden="true"></span><?= app_escape($sectionLabels[$child]) ?> <span class="count-badge"><?= count($childMembers) ?></span></button></th>
                   <?php foreach ($events as $event): ?>
                   <?php if (in_array($child, $event['leaves'], true) && $childMembers !== []): ?>
                   <?php $presentCount = count(array_filter($childMembers, static fn (array $member): bool => app_matrix_response($event, $member['id']) === 'present')); ?>
@@ -384,10 +388,22 @@ function app_matrix_render(array $manager, array $events, array $members, string
                   <td colspan="<?= count($events) + 1 ?>"><?= app_escape(__('aucun_membre_actif_dans_cette_sous_phrase')) ?></td>
                 </tr>
                 <?php endif; ?>
-                <?php foreach ($childMembers as $member): ?>
-                <tr>
+                <?php
+                    // Guests after the other members of the sub-section, under their own heading.
+                    $childGuests = array_filter($childMembers, static fn (array $member): bool => $member['guest'] ?? false);
+                    $orderedMembers = [...array_values(array_diff_key($childMembers, $childGuests)), ...array_values($childGuests)];
+                    $guestHeadingShown = false;
+                ?>
+                <?php foreach ($orderedMembers as $member): ?>
+                <?php if (($member['guest'] ?? false) && !$guestHeadingShown): ?>
+                <?php $guestHeadingShown = true; ?>
+                <tr class="matrix-guest-row">
+                  <th scope="rowgroup" colspan="<?= count($events) + 1 ?>"><span><?= app_escape(__('guests')) ?> <span class="count-badge"><?= count($childGuests) ?></span></span></th>
+                </tr>
+                <?php endif; ?>
+                <tr<?= ($member['guest'] ?? false) ? ' class="matrix-guest"' : '' ?>>
                   <th scope="row" class="matrix-name">
-                    <?= app_escape($member['username']) ?>
+                    <?= app_escape($member['name']) ?>
                     <?php if ($member['role'] !== 'musician'): ?><span class="matrix-role"><?= app_escape(app_roles()[$member['role']]) ?></span><?php endif; ?>
                   </th>
                   <?php foreach ($events as $event): ?>
@@ -395,7 +411,7 @@ function app_matrix_render(array $manager, array $events, array $members, string
                   <?php
                       $response = app_matrix_response($event, $member['id']);
                       $fieldId = 'cell-' . $child . '-' . $event['id'] . '-' . $member['id'];
-                      $cellLabel = __('matrice_case_membre_date', ['member' => $member['username'], 'title' => $event['title'], 'date' => $event['date']->format('d/m/Y')]);
+                      $cellLabel = __('matrice_case_membre_date', ['member' => $member['name'], 'title' => $event['title'], 'date' => $event['date']->format('d/m/Y')]);
                       $cellAudit = app_matrix_audit($lastEntries[$event['id']][$member['id']] ?? null, $member['id'], isset($event['attendance'][$member['id']]), $showAudit);
                       $audit = $cellAudit['text'];
                       $isProxy = $cellAudit['proxy'];
@@ -417,9 +433,9 @@ function app_matrix_render(array $manager, array $events, array $members, string
                   <?php endforeach; ?>
                 </tr>
                 <?php endforeach; ?>
-                <?php endforeach; ?>
-                <?php endforeach; ?>
               </tbody>
+              <?php endforeach; ?>
+              <?php endforeach; ?>
             </table>
           </div>
           <div class="matrix-savebar" data-savebar>

@@ -393,7 +393,7 @@ $showAllAnnouncements = $featuredAnnouncement === null && $foldedAnnouncements !
 $announcementAuthors = [];
 foreach ($homeAnnouncements !== [] ? read_json_file(app_data_path('users.json')) : [] as $account) {
     if (is_array($account) && is_string($account['id'] ?? null)) {
-        $announcementAuthors[$account['id']] = (string) ($account['username'] ?? '');
+        $announcementAuthors[$account['id']] = app_user_display_name($account);
     }
 }
 
@@ -408,12 +408,12 @@ if ($showAttendanceSummary) {
         if (app_is_active_user($account)) {
             $members[] = [
                 'id' => $account['id'],
-                'username' => $account['username'],
+                'name' => app_user_display_name($account),
                 'sections' => app_expand_sections(app_user_sections($account)),
             ];
         }
     }
-    usort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+    usort($members, 'app_compare_display_names');
 }
 ?>
 <?php
@@ -581,7 +581,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
                   $presentBySection[$leaf] = [];
                   foreach ($members as $member) {
                       if (in_array($leaf, $member['sections'], true) && ($eventResponses[$member['id']] ?? null) === 'present') {
-                          $presentBySection[$leaf][] = $member['username'];
+                          $presentBySection[$leaf][] = $member['name'];
                       }
                   }
               }

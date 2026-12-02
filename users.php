@@ -8,7 +8,7 @@ $accounts = array_values(array_filter(
     app_read_users_with_migration(),
     static fn (mixed $account): bool => is_array($account) && is_string($account['id'] ?? null) && is_string($account['username'] ?? null)
 ));
-usort($accounts, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+usort($accounts, 'app_compare_display_names');
 
 $sectionLabels = app_section_labels();
 $membersByLeaf = [];
@@ -55,13 +55,13 @@ function renderAccountLink(array $account, string $leaf = ''): void
     $canImpersonate = $GLOBALS['admin']['role'] === 'admin' && app_can_be_impersonated($account);
     ?>
                 <li class="account-item<?= $canImpersonate ? ' has-impersonate' : '' ?>">
-                  <a class="account-chip<?= $isActive ? '' : ' is-inactive' ?>" href="user.php?id=<?= rawurlencode($account['id']) ?>"><?= app_escape($account['username']) ?><?php if ($role !== 'musician' || app_user_title($account) !== ''): ?> <span class="account-role account-role-<?= app_escape($role) ?>" title="<?= app_escape(__('role_role', ['role' => app_roles()[$role] ?? $role])) ?>"><?= app_escape(app_user_role_label($account)) ?></span><?php endif; ?><?php if ($leaf !== '' && app_is_section_lead($account, $leaf)): ?> <span class="account-role account-lead"><?= app_escape(__('responsable')) ?></span><?php endif; ?><?php if (!$isActive): ?> <span class="account-role"><?= app_escape(__('desactive')) ?></span><?php endif; ?></a>
+                  <a class="account-chip<?= $isActive ? '' : ' is-inactive' ?>" href="user.php?id=<?= rawurlencode($account['id']) ?>" title="<?= app_escape(__('identifiant_login', ['login' => $account['username']])) ?>"><?= app_escape(app_user_display_name($account)) ?><?php if ($role !== 'musician' || app_user_title($account) !== ''): ?> <span class="account-role account-role-<?= app_escape($role) ?>" title="<?= app_escape(__('role_role', ['role' => app_roles()[$role] ?? $role])) ?>"><?= app_escape(app_user_role_label($account)) ?></span><?php endif; ?><?php if ($leaf !== '' && app_is_section_lead($account, $leaf)): ?> <span class="account-role account-lead"><?= app_escape(__('responsable')) ?></span><?php endif; ?><?php if (!$isActive): ?> <span class="account-role"><?= app_escape(__('desactive')) ?></span><?php endif; ?></a>
                   <?php if ($canImpersonate): ?>
                   <form method="post" action="impersonate-action.php">
                     <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
                     <input type="hidden" name="action" value="start">
                     <input type="hidden" name="user_id" value="<?= app_escape($account['id']) ?>">
-                    <button class="account-impersonate" type="submit" title="<?= app_escape(__('connecter_tant_name', ['name' => $account['username']])) ?>" aria-label="<?= app_escape(__('connecter_tant_name', ['name' => $account['username']])) ?>">
+                    <button class="account-impersonate" type="submit" title="<?= app_escape(__('connecter_tant_name', ['name' => app_user_display_name($account)])) ?>" aria-label="<?= app_escape(__('connecter_tant_name', ['name' => app_user_display_name($account)])) ?>">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.6 0 3 .4 4.1 1.3"/><path d="M15 15.5h6.5M18.5 12.5l3 3-3 3"/></svg>
                     </button>
                   </form>
@@ -73,7 +73,7 @@ function renderAccountLink(array $account, string $leaf = ''): void
 function managerLinks(array $managers): string
 {
     return implode(', ', array_map(
-        static fn (array $manager): string => '<a href="user.php?id=' . rawurlencode($manager['id']) . '">' . app_escape($manager['username']) . '</a>',
+        static fn (array $manager): string => '<a href="user.php?id=' . rawurlencode($manager['id']) . '">' . app_escape(app_user_display_name($manager)) . '</a>',
         $managers
     ));
 }

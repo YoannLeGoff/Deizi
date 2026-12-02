@@ -98,7 +98,7 @@ $responseTotals = ['present' => [], 'absent' => [], 'undecided' => [], ATTENDANC
 $concernedMembers = [];
 // "Réponses par sous-section": every sub-section of the date, for every member who can open it.
 $members = array_filter(read_json_file(app_data_path('users.json')), 'app_is_active_user');
-usort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+usort($members, 'app_compare_display_names');
 if ($isManager) {
     $concernedMembers = array_values(array_filter($members, static fn (array $member): bool => app_user_concerned_by_event($member, $event)));
 }
@@ -108,7 +108,7 @@ foreach ($eventLeaves as $leaf) {
     foreach (app_sort_section_members($members, $leaf) as $member) {
         if (in_array($leaf, app_expand_sections(app_user_sections($member)), true)) {
             $memberResponse = eventResponse($attendance, $member['id']);
-            $responsesBySection[$leaf][$memberResponse][] = $member['username'];
+            $responsesBySection[$leaf][$memberResponse][] = app_user_display_name($member);
             $responseTotals[$memberResponse][$member['id']] = true;
         }
     }
@@ -334,7 +334,7 @@ app_header($event['title'], $user);
                       return '<span class="log-sub">—</span>';
                   }
                   return implode(', ', array_map(static function (array $member) use ($userInfo, $flagBadges, $enteredBy): string {
-                      $html = app_escape($member['username']);
+                      $html = app_escape(app_user_display_name($member));
                       foreach ($userInfo as $flag) {
                           if (($member[$flag] ?? false) === true) {
                               $html .= ' <span class="account-flag account-flag-' . $flag . '">' . $flagBadges[$flag] . '</span>';
@@ -400,7 +400,7 @@ app_header($event['title'], $user);
                 <option value=""><?= app_escape(__('choisir_membre')) ?></option>
                 <?php foreach ($proxyMembers as $member): ?>
                 <?php $current = $activePoll['responses'][$member['id']] ?? null; ?>
-                <option value="<?= app_escape($member['id']) ?>"><?= app_escape($member['username']) ?> — <?= $current !== null ? app_escape($activePoll['options'][$current]) : __('sans_reponse_minuscule') ?></option>
+                <option value="<?= app_escape($member['id']) ?>"><?= app_escape(app_user_display_name($member)) ?> — <?= $current !== null ? app_escape($activePoll['options'][$current]) : __('sans_reponse_minuscule') ?></option>
                 <?php endforeach; ?>
               </select>
               <label class="sr-only" for="poll-proxy-option"><?= app_escape(__('reponse')) ?></label>
@@ -462,8 +462,8 @@ app_header($event['title'], $user);
                 <tbody>
                   <?php foreach ($respondents as $member): ?>
                   <?php $answer = $activePoll['responses'][$member['id']]; ?>
-                  <tr data-search="<?= app_escape(implode(' ', [$member['username'], (string) ($member['first_name'] ?? ''), (string) ($member['last_name'] ?? '')])) ?>">
-                    <th scope="row"><?= app_escape($member['username']) ?><?php if (isset($enteredBy[$member['id']])): ?> <span class="poll-entered-by"><?= app_escape(__('saisi_name_parentheses', ['name' => $enteredBy[$member['id']]])) ?></span><?php endif; ?></th>
+                  <tr data-search="<?= app_escape(implode(' ', [app_user_display_name($member), $member['username'], (string) ($member['first_name'] ?? ''), (string) ($member['last_name'] ?? '')])) ?>">
+                    <th scope="row"><?= app_escape(app_user_display_name($member)) ?><?php if (isset($enteredBy[$member['id']])): ?> <span class="poll-entered-by"><?= app_escape(__('saisi_name_parentheses', ['name' => $enteredBy[$member['id']]])) ?></span><?php endif; ?></th>
                     <td><?= app_escape((string) ($member['first_name'] ?? '')) ?></td>
                     <td><?= app_escape((string) ($member['last_name'] ?? '')) ?></td>
                     <?php foreach ($userInfo as $flag): ?>

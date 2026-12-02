@@ -62,6 +62,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'usern
     app_redirect('account.php');
 }
 
+// Nickname of the member ("Pseudo"), the name shown to the others; "" goes back to the first name
+// and initial of the last name, or to the login.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'nickname') {
+    app_verify_csrf();
+    $error = app_save_nickname((string) $user['id'], $_POST['nickname'] ?? '', $user, static fn (array $account): bool => true);
+    app_flash($error ?? __('pseudo_enregistre'), $error === null ? 'success' : 'error');
+    app_redirect('account.php');
+}
+
 // Language of the interface for this member ("" = the default language of the site).
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'language') {
     app_verify_csrf();
@@ -149,7 +158,7 @@ app_header('Mon compte', $user);
         </div>
 
         <section class="management-panel account-self" aria-labelledby="account-identity-title">
-          <h2 class="detail-heading" id="account-identity-title"><?= app_escape((string) $user['username']) ?></h2>
+          <h2 class="detail-heading" id="account-identity-title"><?= app_escape(app_user_display_name($user)) ?></h2>
           <p class="muted-copy"><?= app_escape(app_user_role_label($user)) ?> · <?= app_escape(app_describe_sections(app_user_sections($user))) ?></p>
           <p class="muted-copy"><?= app_escape(__('votre_role_vos_sections_sont_geres')) ?></p>
         </section>
@@ -173,6 +182,20 @@ app_header('Mon compte', $user);
         </section>
 
         <?php app_photo_panel($user, $user, 'account.php', __('ma_photo')); ?>
+
+        <section class="management-panel account-self" aria-labelledby="account-nickname-title">
+          <h2 class="detail-heading" id="account-nickname-title"><?= app_escape(__('pseudo_membre')) ?></h2>
+          <form method="post" action="account.php" class="form-stack account-password-form">
+            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
+            <input type="hidden" name="action" value="nickname">
+            <label for="account-nickname"><?= app_escape(__('pseudo_membre')) ?> <span class="field-optional"><?= app_escape(__('facultatif_parentheses')) ?></span></label>
+            <input id="account-nickname" name="nickname" maxlength="<?= USER_NICKNAME_MAX_LENGTH ?>" autocomplete="nickname" value="<?= app_escape((string) ($user['nickname'] ?? '')) ?>">
+            <p class="field-help"><?= app_escape(__('pseudo_membre_aide')) ?></p>
+            <div class="form-actions">
+              <button class="primary-button" type="submit"><?= app_escape(__('enregistrer')) ?></button>
+            </div>
+          </form>
+        </section>
 
         <section class="management-panel account-self" aria-labelledby="account-username-title">
           <h2 class="detail-heading" id="account-username-title"><?= app_escape(__('changer_mon_identifiant')) ?></h2>

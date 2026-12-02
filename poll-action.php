@@ -83,7 +83,7 @@ update_json_file(app_data_path('events.json'), static function (array $events) u
                     $error = __('ce_membre_nest_concerne_date_fait');
                 } elseif ($optionId === '') {
                     unset($polls[$pollId]['responses'][$memberId], $polls[$pollId]['entered_by'][$memberId]);
-                    $message = __('reponse_name_ete_effacee_phrase', ['name' => $target['username']]);
+                    $message = __('reponse_name_ete_effacee_phrase', ['name' => app_user_display_name($target)]);
                 } elseif (!isset($polls[$pollId]['options'][$optionId])) {
                     $error = __('cette_reponse_nexiste_plus_phrase');
                 } else {
@@ -93,7 +93,7 @@ update_json_file(app_data_path('events.json'), static function (array $events) u
                     } else {
                         $polls[$pollId]['entered_by'][$memberId] = $author;
                     }
-                    $message = __('reponse_enregistree_name_answer_phrase', ['name' => $target['username'], 'answer' => $polls[$pollId]['options'][$optionId]]);
+                    $message = __('reponse_enregistree_name_answer_phrase', ['name' => app_user_display_name($target), 'answer' => $polls[$pollId]['options'][$optionId]]);
                 }
                 break;
 

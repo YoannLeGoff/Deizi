@@ -158,8 +158,10 @@ function app_attendance_response(mixed $attendance, string $userId): string
 const ACCOUNT_FLAGS = [
     'minor' => 'Mineur',
     'vegetarian' => 'Végétarien',
+    // Member invited for some dates, listed apart within each sub-section of the attendance matrix.
+    'guest' => 'Guest',
 ];
-// Optional identity of an account: first name, last name and gender ("" = not given).
+// Optional identity of an account: nickname, first name, last name and gender ("" = not given).
 const ACCOUNT_GENDERS = ['F' => 'Femme', 'M' => 'Homme', 'X' => 'Autre'];
 // "Vue par défaut" of an account showing every section (stored in default_view).
 const DEFAULT_VIEW_ALL = 'all';
@@ -207,10 +209,67 @@ function app_account_identity_input(array $input): array
 {
     $gender = $input['gender'] ?? '';
     return [
+        'nickname' => app_clean_line($input['nickname'] ?? '', USER_NICKNAME_MAX_LENGTH),
         'first_name' => app_clean_line($input['first_name'] ?? '', 60),
         'last_name' => app_clean_line($input['last_name'] ?? '', 60),
         'gender' => is_string($gender) && isset(ACCOUNT_GENDERS[$gender]) ? $gender : '',
     ];
+}
+
+const USER_NICKNAME_MAX_LENGTH = 32;
+
+// Name under which a member appears to the others: their nickname ("Pseudo"), otherwise their
+// first name followed by the initial of their last name ("JeanM"), otherwise their login.
+// The login itself stays the identifier used to log in and in the journals.
+function app_user_display_name(array $user): string
+{
+    $nickname = trim((string) ($user['nickname'] ?? ''));
+    if ($nickname !== '') {
+        return $nickname;
+    }
+    $firstName = trim((string) ($user['first_name'] ?? ''));
+    if ($firstName !== '') {
+        return $firstName . mb_strtoupper(mb_substr(trim((string) ($user['last_name'] ?? '')), 0, 1));
+    }
+    return (string) ($user['username'] ?? '');
+}
+
+// Saves the nickname of the account $accountId ("" removes it) when $allowed($account) accepts
+// it, and records the change in the audit journal. Returns an error message, or null.
+function app_save_nickname(string $accountId, mixed $input, array $actor, callable $allowed): ?string
+{
+    $nickname = app_clean_line(is_string($input) ? $input : '', USER_NICKNAME_MAX_LENGTH);
+    $error = null;
+    update_json_file(app_data_path('users.json'), static function (array $users) use ($accountId, $nickname, $actor, $allowed, &$error): array {
+        foreach ($users as $index => $account) {
+            if (!is_array($account) || ($account['id'] ?? null) !== $accountId) {
+                continue;
+            }
+            if (!$allowed($account)) {
+                $error = __('vous_pouvez_modifier_ce_compte_phrase');
+                return $users;
+            }
+            $old = is_string($account['nickname'] ?? null) ? $account['nickname'] : '';
+            if ($old !== $nickname) {
+                if ($nickname === '') {
+                    unset($users[$index]['nickname']);
+                } else {
+                    $users[$index]['nickname'] = $nickname;
+                }
+                app_attendance_log_append([app_account_log_entry($users[$index], 'nickname', $old, $nickname, $actor)]);
+            }
+            return $users;
+        }
+        $error = __('ce_compte_nexiste_plus_phrase');
+        return $users;
+    });
+    return $error;
+}
+
+// Sorts accounts (or member rows carrying a "name") by the name shown.
+function app_compare_display_names(array $first, array $second): int
+{
+    return strcasecmp($first['name'] ?? app_user_display_name($first), $second['name'] ?? app_user_display_name($second));
 }
 
 const SECTION_COLORS = [
@@ -933,12 +992,14 @@ const ATTENDANCE_LOG_SOURCES = [
     'self' => 'Réponse du membre',
     'matrix' => 'Saisie manager',
     'event' => 'Gestion des dates',
-    'account' => 'Profil (identifiant, nom, titre, photo)',
+    'account' => 'Profil (identifiant, pseudo, nom, titre, photo)',
     'login' => 'Connexions',
 ];
 // Changes of login made by members ("Mon compte") are recorded in the same journal ("kind": "account").
 const ACCOUNT_LOG_ACTIONS = [
     'rename' => 'Identifiant modifié',
+    'nickname' => 'Pseudo modifié',
+    'delete' => 'Compte supprimé',
     'first_name' => 'Prénom modifié',
     'last_name' => 'Nom modifié',
     'title' => 'Titre modifié',
@@ -970,7 +1031,7 @@ const EVENT_LOG_FIELDS = [
     'url' => 'Lien',
     'sections' => 'Sections',
     'tutti' => 'Tutti',
-    'reserved' => 'Date réservée',
+    'reserved' => 'Date restreinte',
     'comment' => 'Commentaire',
     'admin_note' => 'Note admin',
     'roadmap' => 'Feuille de route',
@@ -1808,7 +1869,7 @@ function app_header(string $title, ?array $user = null): void
     <?php if ($impersonator !== null): ?>
     <div class="impersonation-banner" role="status">
       <p>
-        <?= __('admin_agit_tant_member_role_phrase', ['admin' => '<strong>' . app_escape((string) $impersonator['username']) . '</strong>', 'member' => '<strong>' . app_escape((string) $user['username']) . '</strong>', 'role' => app_escape(__(app_roles()[$user['role']] ?? ''))]) ?>
+        <?= __('admin_agit_tant_member_role_phrase', ['admin' => '<strong>' . app_escape(app_user_display_name($impersonator)) . '</strong>', 'member' => '<strong>' . app_escape(app_user_display_name($user)) . '</strong>', 'role' => app_escape(__(app_roles()[$user['role']] ?? ''))]) ?>
         <?= app_escape(__('reponses_saisies_sont_enregistrees_nom_name', ['name' => $user['username'] . '-i-' . $impersonator['username']])) ?>
       </p>
       <form method="post" action="impersonate-action.php">
@@ -1830,7 +1891,7 @@ function app_header(string $title, ?array $user = null): void
       <?php if (app_current_user() !== null): ?>
       <?php if ($user !== null): ?>
       <?php // Large screens: the connected account sits in a band above the menu, aligned right. ?>
-      <div class="session-bar"><a href="account.php" title="<?= app_escape(__('mon_compte')) ?>"><?= app_escape((string) $user['username']) ?></a> · <?= app_escape(app_user_role_label($user)) ?></div>
+      <div class="session-bar"><a href="account.php" title="<?= app_escape(__('mon_compte')) ?>"><?= app_escape(app_user_display_name($user)) ?></a> · <?= app_escape(app_user_role_label($user)) ?></div>
       <?php endif; ?>
       <div class="app-brand">
         <a class="brand" href="index.php" aria-label="<?= app_escape($siteTitle) ?>">
@@ -1892,7 +1953,7 @@ function app_header(string $title, ?array $user = null): void
           </button>
           <?php // Large screens: icons only, the text of each entry being its alternative text and tooltip; phones: icon and text. ?>
           <nav class="account-menu-links" id="account-navigation" aria-label="<?= app_escape(__('menu_compte')) ?>">
-            <span class="account-menu-user"><?= app_escape((string) $user['username']) ?> · <?= app_escape(app_user_role_label($user)) ?></span>
+            <span class="account-menu-user"><?= app_escape(app_user_display_name($user)) ?> · <?= app_escape(app_user_role_label($user)) ?></span>
             <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?>
             <?= app_menu_link('manage-events.php', 'calendar-pen', __('gerer_dates')) ?>
             <?= app_menu_link(app_matrix_tab_url(), 'grid-check', __('tableau_presence')) ?>

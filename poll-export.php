@@ -28,7 +28,7 @@ $members = array_values(array_filter(
     read_json_file(app_data_path('users.json')),
     static fn (mixed $member): bool => app_is_active_user($member) && app_user_concerned_by_event($member, $event)
 ));
-usort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+usort($members, 'app_compare_display_names');
 $labels = app_section_labels();
 $eventLeaves = app_event_leaves($event);
 
@@ -43,7 +43,7 @@ $rows = [];
 foreach ($members as $member) {
     $memberLeaves = array_intersect(app_expand_sections(app_user_sections($member)), $eventLeaves);
     $row = [
-        $member['username'],
+        app_user_display_name($member),
         (string) ($member['first_name'] ?? ''),
         (string) ($member['last_name'] ?? ''),
         app_user_role_label($member),

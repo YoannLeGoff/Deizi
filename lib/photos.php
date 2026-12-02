@@ -179,11 +179,11 @@ function app_photo_url(array $user, bool $portrait = false): ?string
     return 'photo.php?' . http_build_query(['id' => (string) $user['id'], 'v' => substr($photo, 6, 8)] + ($portrait ? ['format' => 'portrait'] : []));
 }
 
-// Name shown in the Trombinoscope: first name and last name when known, otherwise the login.
+// Name shown in the Trombinoscope and on photos: the name shown everywhere (nickname, otherwise
+// first name and initial of the last name, otherwise the login).
 function app_member_display_name(array $user): string
 {
-    $name = trim((string) ($user['first_name'] ?? '') . ' ' . (string) ($user['last_name'] ?? ''));
-    return $name !== '' ? $name : (string) ($user['username'] ?? '');
+    return app_user_display_name($user);
 }
 
 // Thumbnail opening the portrait version enlarged (menu.js), or the initials when there is no photo.
@@ -209,7 +209,9 @@ function app_photo_thumb(array $user, string $class = '', int $size = 96): strin
         $url = app_photo_url($user);
         return '<img class="' . app_escape($classes) . '" src="' . app_escape($url) . '" alt="' . app_escape(__('photo_name', ['name' => $name])) . '" width="' . $size . '" height="' . $size . '" style="object-fit:cover;border-radius:18%" loading="lazy">';
     }
-    $words = preg_split('/[\s._-]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
+    // Initials of the first and last names when known, otherwise of the words of the name shown.
+    $fullName = trim((string) ($user['first_name'] ?? '') . ' ' . (string) ($user['last_name'] ?? ''));
+    $words = preg_split('/[\s._-]+/u', $fullName !== '' ? $fullName : $name, -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
     $initials = '';
     foreach (array_slice($words, 0, 2) as $word) {
         $initials .= function_exists('mb_substr') ? mb_strtoupper(mb_substr($word, 0, 1)) : strtoupper(substr($word, 0, 1));

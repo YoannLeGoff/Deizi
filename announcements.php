@@ -113,7 +113,7 @@ app_header('Annonces', $user);
                 <strong><?= app_escape($announcement['title']) ?></strong>
                 <span class="announcement-admin-meta"><?= app_escape(app_announcement_audience($announcement)) ?> · <?= app_escape(announcementPeriod($announcement)) ?></span>
                 <span class="announcement-admin-meta">
-                  <?= app_escape(__('auteur_name', ['name' => (string) ($users[$announcement['author']]['username'] ?? __('compte_supprime'))])) ?>
+                  <?= app_escape(__('auteur_name', ['name' => (isset($users[$announcement['author']]) ? app_user_display_name($users[$announcement['author']]) : __('compte_supprime'))])) ?>
                   <?php if ($announcement['push']): ?> · <?= app_escape($announcement['push_sent_at'] !== null ? __('notification_envoyee') : __('notification_premier_jour')) ?><?php endif; ?>
                   <?php if ($announcement['dismissed'] !== []): ?> · <?= app_escape(__n('masquee_membre', 'masquee_membres', count($announcement['dismissed']))) ?><?php endif; ?>
                 </span>
@@ -161,9 +161,9 @@ app_header('Annonces', $user);
                   </td>
                   <td><span class="announcement-state is-<?= $state ?>"><?= $stateLabels[$state] ?></span><span class="announcement-admin-meta"><?= app_escape(announcementPeriod($announcement)) ?></span></td>
                   <td><?= app_escape(app_announcement_audience($announcement)) ?></td>
-                  <td><?= app_escape((string) ($users[$announcement['author']]['username'] ?? __('compte_supprime'))) ?><span class="announcement-admin-meta"><?= ($created = app_change_time($announcement['created_at'])) !== null ? app_escape(__('date_4', ['date' => date('d/m/Y', $created)])) : '' ?><?= ($updated = app_change_time($announcement['updated_at'])) !== null ? app_escape(__('modifiee_date', ['date' => date('d/m/Y', $updated)])) : '' ?></span></td>
+                  <td><?= app_escape((isset($users[$announcement['author']]) ? app_user_display_name($users[$announcement['author']]) : __('compte_supprime'))) ?><span class="announcement-admin-meta"><?= ($created = app_change_time($announcement['created_at'])) !== null ? app_escape(__('date_4', ['date' => date('d/m/Y', $created)])) : '' ?><?= ($updated = app_change_time($announcement['updated_at'])) !== null ? app_escape(__('modifiee_date', ['date' => date('d/m/Y', $updated)])) : '' ?></span></td>
                   <td><?= app_escape(__n('compte', 'comptes_2', $reach($announcement))) ?></td>
-                  <td><?= $announcement['dismissed'] === [] ? '—' : app_escape(implode(', ', array_map(static fn (string $id): string => (string) ($users[$id]['username'] ?? '?'), $announcement['dismissed']))) ?></td>
+                  <td><?= $announcement['dismissed'] === [] ? '—' : app_escape(implode(', ', array_map(static fn (string $id): string => (isset($users[$id]) ? app_user_display_name($users[$id]) : '?'), $announcement['dismissed']))) ?></td>
                   <td><?= app_escape(!$announcement['push'] ? __('non') : ($announcement['push_sent_at'] !== null ? __('envoyee_date', ['date' => date('d/m/Y', (int) app_change_time($announcement['push_sent_at']))]) : __('premier_jour'))) ?></td>
                   <td class="announcement-admin-table-actions">
                     <a class="secondary-button compact-button" href="announcements.php?modifier=<?= rawurlencode($announcement['id']) ?>"><?= app_escape(__('modifier')) ?></a>
