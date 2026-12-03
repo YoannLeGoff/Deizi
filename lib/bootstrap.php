@@ -722,6 +722,18 @@ function app_user_managed_leaves(array $user): array
     return app_expand_sections(app_user_managed_sections($user));
 }
 
+// Agenda filter "Mon périmètre" (value of the "section" parameter; a hyphen, so that it never
+// matches a section id).
+const AGENDA_SCOPE_FILTER = 'mon-perimetre';
+
+// Sub-sections of the "Mon périmètre" filter: those a manager manages and those the member is the
+// responsable of ("Responsable de section"). Empty for everyone else.
+function app_user_agenda_scope(array $user): array
+{
+    $managed = ($user['role'] ?? null) === 'manager' ? app_user_managed_leaves($user) : [];
+    return array_values(array_unique([...$managed, ...app_user_section_leads($user)]));
+}
+
 // Reads users.json, converting legacy section labels on the way.
 function app_read_users_with_migration(): array
 {

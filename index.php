@@ -31,16 +31,27 @@ $sectionLabels = app_section_labels();
 $eventSections = app_section_leaves();
 $userSections = app_user_sections($user);
 // The home page starts on the member's "Vue par défaut" (a branch or "Toutes"), whatever their
-// sections; the full agenda ("Tous les événements") and the iCal feed start on all sections.
+// sections, or for managers and section responsables on "Mon périmètre" (the dates of the
+// sub-sections they manage or lead); the full agenda ("Tous les événements") and the iCal feed
+// start on all sections.
 $userDefaultView = app_user_default_view($user);
-$defaultSection = $isCalendarRequest || $showAllEvents ? 'Toutes' : $userDefaultView;
+$scopeLeaves = app_user_agenda_scope($user);
+$defaultSection = $isCalendarRequest || $showAllEvents ? 'Toutes' : ($scopeLeaves !== [] ? AGENDA_SCOPE_FILTER : $userDefaultView);
 $availableSections = $user['role'] === 'musician'
     ? array_values(array_unique([...($userDefaultView !== 'Toutes' ? [$userDefaultView] : []), ...$userSections]))
     : array_keys($sectionLabels);
 $requestedSection = $_GET['section'] ?? $defaultSection;
-$activeSection = is_string($requestedSection) && ($requestedSection === 'Toutes' || in_array($requestedSection, $availableSections, true))
+$activeSection = is_string($requestedSection) && ($requestedSection === 'Toutes' || in_array($requestedSection, $availableSections, true) || ($requestedSection === AGENDA_SCOPE_FILTER && $scopeLeaves !== []))
     ? $requestedSection
     : $defaultSection;
+// Whether a date belongs to the active section filter ($activeSection may still fall back below).
+$matchesSection = static function (array $event) use (&$activeSection, $scopeLeaves): bool {
+    return match ($activeSection) {
+        'Toutes' => true,
+        AGENDA_SCOPE_FILTER => array_intersect($event['sections'], $scopeLeaves) !== [],
+        default => array_intersect($event['sections'], app_expand_sections([$activeSection])) !== [],
+    };
+};
 $timezone = new DateTimeZone('Europe/Paris');
 $today = new DateTimeImmutable('today', $timezone);
 $restrictSections = $user['role'] === 'musician';
@@ -123,6 +134,13 @@ if (!$showPast) {
         static fn (array $event): bool => ($event['end_date_object'] ?? $event['date_object']) >= $today
     ));
 }
+// "Mon périmètre" chosen by default but without any date listed: back to the "Vue par défaut",
+// rather than an empty agenda.
+if ($defaultSection === AGENDA_SCOPE_FILTER && $activeSection === AGENDA_SCOPE_FILTER && !isset($_GET['section'])
+    && array_filter($listedEvents, $matchesSection) === []) {
+    $defaultSection = $userDefaultView;
+    $activeSection = $userDefaultView;
+}
 $eventsBeforeYears = $listedEvents;
 // Full agenda: filter on the years of the dates (year of their first day). By default, the current
 // year and the following ones; "annees" in the URL holds the chosen years ("" when none is chosen).
@@ -153,8 +171,7 @@ $presenceFilter = $canFilterPresence && is_string($presenceRequest) && isset(ATT
 $userResponse = static fn (array $event): string => app_attendance_response($event['attendance'] ?? null, (string) $user['id']);
 $visibleEvents = array_values(array_filter(
     $listedEvents,
-    static fn (array $event): bool => ($activeSection === 'Toutes'
-        || array_intersect($event['sections'], app_expand_sections([$activeSection])) !== [])
+    static fn (array $event): bool => $matchesSection($event)
         && ($presenceFilter === null || $userResponse($event) === $presenceFilter)
 ));
 
@@ -222,8 +239,7 @@ function eventTimeOn(DateTimeImmutable $date, mixed $time): ?DateTimeImmutable
 if ($isCalendarRequest) {
     $calendarEvents = array_values(array_filter(
         $upcomingEvents,
-        static fn (array $event): bool => $activeSection === 'Toutes'
-            || array_intersect($event['sections'], app_expand_sections([$activeSection])) !== []
+        $matchesSection
     ));
     $calendarLines = [
         'BEGIN:VCALENDAR',
@@ -509,7 +525,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
             $activeFilters = array_filter([
                 $showPast ? __('dates_passees_comprises') : null,
                 $presenceFilter !== null ? app_attendance_filters()[$presenceFilter] : null,
-                $activeSection === 'Toutes' ? __('toutes_sections') : ($sectionLabels[$activeSection] ?? null),
+                match ($activeSection) { 'Toutes' => __('toutes_sections'), AGENDA_SCOPE_FILTER => __('mon_perimetre'), default => $sectionLabels[$activeSection] ?? null },
             ]);
             $filtersOpen = $showPast || $presenceFilter !== null || $activeSection !== $defaultSection;
         ?>
@@ -554,6 +570,9 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           <?php if ($user['role'] !== 'musician' || count($availableSections) > 1): ?>
           <div class="section-filters">
             <a class="filter-button filter-all<?= $activeSection === 'Toutes' ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl('Toutes')) ?>"<?= $activeSection === 'Toutes' ? ' aria-current="page"' : '' ?>><?= app_escape(__('toutes_sections')) ?></a>
+            <?php if ($scopeLeaves !== []): ?>
+            <a class="filter-button filter-all<?= $activeSection === AGENDA_SCOPE_FILTER ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl(AGENDA_SCOPE_FILTER)) ?>"<?= $activeSection === AGENDA_SCOPE_FILTER ? ' aria-current="page"' : '' ?> title="<?= app_escape(app_describe_sections($scopeLeaves)) ?>"><?= app_escape(__('mon_perimetre')) ?></a>
+            <?php endif; ?>
             <?php // Sections unchecked under "Filtres" in Configuration > Sections are not offered (the active one stays). ?>
             <?php foreach (array_filter($availableSections, static fn (string $section): bool => $section === $activeSection || app_section_shown($section, 'filters')) as $section): ?>
             <a class="filter-button<?= isset(app_section_tree()[$section]) ? ' filter-branch' : ' filter-child' ?><?= $activeSection === $section ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl($section)) ?>"<?= $activeSection === $section ? ' aria-current="page"' : '' ?>><?= app_escape($sectionLabels[$section]) ?></a>
