@@ -41,9 +41,32 @@ if (is_string($startInput) && preg_match('/^(\d{4})-(\d{2})$/', $startInput, $ma
     $periodStart = new DateTimeImmutable($yearInput . '-01-01', $timezone);
 }
 $periodEnd = $periodStart->modify('+12 months')->modify('-1 day');
+// "Saison" filter ("saison" = year of its first day): a season of the group (Configuration >
+// Saisons) replaces the 12 months from "debut". Offered: the seasons that have dates and the
+// current one, from the oldest.
+$seasonStartSetting = app_season_start();
+$seasonOptions = [];
+foreach (read_json_file(app_data_path('events.json')) as $seasonEvent) {
+    $seasonDate = is_array($seasonEvent) ? app_parse_date($seasonEvent['date'] ?? null) : null;
+    if ($seasonDate !== null) {
+        $season = app_season_of($seasonDate, $seasonStartSetting);
+        $seasonOptions[$season['key']] ??= $season;
+    }
+}
+$currentSeason = app_season_of($today, $seasonStartSetting);
+$seasonOptions[$currentSeason['key']] ??= $currentSeason;
+$seasonInput = $_GET['saison'] ?? '';
+$activeSeason = null;
+if (!$upcomingOnly && is_string($seasonInput) && preg_match('/^\d{4}$/', $seasonInput) === 1 && (int) $seasonInput >= 2000 && (int) $seasonInput <= 2100) {
+    $activeSeason = app_season_of($today->setDate((int) $seasonInput, $seasonStartSetting['month'], $seasonStartSetting['day']), $seasonStartSetting);
+    $seasonOptions[$activeSeason['key']] ??= $activeSeason;
+    $periodStart = $activeSeason['first'];
+    $periodEnd = $activeSeason['last'];
+}
+ksort($seasonOptions, SORT_NUMERIC);
+$activeSeasonKey = $activeSeason['key'] ?? null;
 $months = [];
-for ($index = 0; $index < 12; $index++) {
-    $first = $periodStart->modify('+' . $index . ' months');
+for ($first = $periodStart->modify('first day of this month'); $first <= $periodEnd; $first = $first->modify('+1 month')) {
     $months[$first->format('Y-m')] = $first;
 }
 
@@ -278,12 +301,12 @@ $monthNames = ['', __('planning_mois_1'), __('planning_mois_2'), __('planning_mo
 // In the planning, the year is shown on the first month of each page and on January.
 $monthTitle = static fn (DateTimeImmutable $month, bool $withYear): string => $monthNames[(int) $month->format('n')] . ($withYear ? ' ' . $month->format('Y') : '');
 $monthYear = static fn (DateTimeImmutable $month): string => app_month_name((int) $month->format('n')) . ' ' . $month->format('Y');
-$periodLabel = $monthYear($periodStart) . ' – ' . $monthYear($periodEnd);
+$periodLabel = $activeSeason !== null ? $activeSeason['label'] : $monthYear($periodStart) . ' – ' . $monthYear($periodEnd);
 // Links keep the period and, when they differ from the defaults, the filters.
 $filterQuery = $isDefaultFilter ? [] : ['filtre' => '1', 'statut' => $selectedStatuses, 'section' => [...$selectedBranches, ...$selectedLeaves]]
     + ($showAllInformation ? ['infos' => '1'] : []) + ($showReserved ? ['reservees' => '1'] : []);
-$reportUrl = static fn (string $targetView, DateTimeImmutable $targetStart): string => 'reporting.php?'
-    . http_build_query(['vue' => $targetView, 'debut' => $targetStart->format('Y-m')] + $filterQuery);
+$reportUrl = static fn (string $targetView, DateTimeImmutable $targetStart, ?string $targetSeason = null): string => 'reporting.php?'
+    . http_build_query(['vue' => $targetView, 'debut' => $targetStart->format('Y-m')] + ($targetSeason !== null ? ['saison' => $targetSeason] : []) + $filterQuery);
 $sectionSummary = $selectedLeaves === $allLeaves && $selectedBranches === $allBranches
     ? __('toutes_sections_2')
     : ($selectedLeaves === [] && $selectedBranches === []
@@ -319,7 +342,20 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
           </div>
         </div>
 
-        <?php if (!$upcomingOnly): ?>
+        <?php if ($activeSeason !== null): ?>
+        <?php
+            $previousSeason = app_season_of($activeSeason['first']->modify('-1 day'), $seasonStartSetting);
+            $nextSeason = app_season_of($activeSeason['last']->modify('+1 day'), $seasonStartSetting);
+        ?>
+        <div class="planning-toolbar">
+          <nav class="planning-years" aria-label="<?= app_escape(__('changer_saison')) ?>">
+            <a class="secondary-button compact-button" href="<?= app_escape($reportUrl($view, $previousSeason['first'], $previousSeason['key'])) ?>" title="<?= app_escape($previousSeason['label']) ?>"><?= app_escape(__('saison_precedente')) ?></a>
+            <strong class="planning-year planning-period" title="<?= app_escape(app_season_range($activeSeason)) ?>"><?= app_escape($periodLabel) ?></strong>
+            <a class="secondary-button compact-button" href="<?= app_escape($reportUrl($view, $nextSeason['first'], $nextSeason['key'])) ?>" title="<?= app_escape($nextSeason['label']) ?>"><?= app_escape(__('saison_suivante')) ?></a>
+            <a class="section-note page-switch planning-reset" href="<?= app_escape($reportUrl($view, $currentMonthStart)) ?>"><?= app_escape(__('revenir_mois_cours')) ?></a>
+          </nav>
+        </div>
+        <?php elseif (!$upcomingOnly): ?>
         <div class="planning-toolbar">
           <nav class="planning-years" aria-label="<?= app_escape(__('changer_periode')) ?>">
             <a class="secondary-button compact-button" href="<?= app_escape($reportUrl($view, $periodStart->modify('-12 months'))) ?>" title="<?= app_escape(__('reculer_dun_an')) ?>"><?= app_escape(__('1_an_2')) ?></a>
@@ -338,13 +374,28 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
         <details class="report-filters"<?= isset($_GET['ouvert']) ? ' open' : '' ?>>
           <summary>
             <span class="report-filters-title"><?= app_escape(__('filtres')) ?></span>
-            <span class="report-filters-summary"><?= app_escape(__n('statut_total', 'statuts_total', count($selectedStatuses), ['total' => count(EVENT_STATUSES)])) ?> · <?= app_escape($sectionSummary) ?></span>
+            <span class="report-filters-summary"><?= $activeSeason !== null ? app_escape($activeSeason['label']) . ' · ' : '' ?><?= app_escape(__n('statut_total', 'statuts_total', count($selectedStatuses), ['total' => count(EVENT_STATUSES)])) ?> · <?= app_escape($sectionSummary) ?></span>
           </summary>
           <form class="report-filters-form" method="get" action="reporting.php" data-autosubmit>
             <input type="hidden" name="ouvert" value="1">
             <input type="hidden" name="vue" value="<?= $view ?>">
             <input type="hidden" name="debut" value="<?= $periodStart->format('Y-m') ?>">
             <input type="hidden" name="filtre" value="1">
+            <?php if (!$upcomingOnly): ?>
+            <?php // One button per season (links: the other filters are kept, and the box stays open). ?>
+            <div class="report-filter-row">
+              <span class="report-filter-label"><?= app_escape(__('saison_label')) ?></span>
+              <div class="report-filter-options report-season-buttons">
+                <a class="filter-button<?= $activeSeason === null ? ' is-active' : '' ?>" href="<?= app_escape($reportUrl($view, $activeSeason !== null ? $currentMonthStart : $periodStart) . '&ouvert=1') ?>"<?= $activeSeason === null ? ' aria-current="page"' : '' ?>><?= app_escape(__('douze_mois_periode_choisie')) ?></a>
+                <?php foreach ($seasonOptions as $seasonKey => $season): ?>
+                <?php $isActiveSeason = (string) $seasonKey === $activeSeasonKey; ?>
+                <a class="filter-button<?= $isActiveSeason ? ' is-active' : '' ?>" href="<?= app_escape($reportUrl($view, $season['first'], (string) $seasonKey) . '&ouvert=1') ?>" title="<?= app_escape(app_season_range($season)) ?>"<?= $isActiveSeason ? ' aria-current="page"' : '' ?>><?= app_escape($season['label']) ?><?= (string) $seasonKey === $currentSeason['key'] ? ' ' . app_escape(__('en_cours_parentheses')) : '' ?></a>
+                <?php endforeach; ?>
+              </div>
+            </div>
+            <?php // The chosen season goes along with the other filters when they change. ?>
+            <?php if ($activeSeasonKey !== null): ?><input type="hidden" name="saison" value="<?= app_escape($activeSeasonKey) ?>"><?php endif; ?>
+            <?php endif; ?>
             <fieldset class="report-filter-row">
               <legend class="report-filter-label"><?= app_escape(__('statut_label')) ?></legend>
               <div class="report-filter-options">
@@ -410,7 +461,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             <div class="report-filter-actions">
               <button class="primary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
               <?php if (!$isDefaultFilter): ?>
-              <a class="section-note page-switch" href="reporting.php?<?= app_escape(http_build_query(['vue' => $view, 'debut' => $periodStart->format('Y-m'), 'reinitialiser' => '1'])) ?>"><?= app_escape(__('reinitialiser')) ?></a>
+              <a class="section-note page-switch" href="reporting.php?<?= app_escape(http_build_query(['vue' => $view, 'debut' => $periodStart->format('Y-m')] + ($activeSeasonKey !== null ? ['saison' => $activeSeasonKey] : []) + ['reinitialiser' => '1'])) ?>"><?= app_escape(__('reinitialiser')) ?></a>
               <?php endif; ?>
             </div>
           </form>
@@ -418,7 +469,7 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('rapports')) ?>">
           <?php foreach ($reportViews as $tabView): ?>
-          <a class="detail-tab" href="<?= app_escape($reportUrl($tabView, $periodStart)) ?>"<?= $view === $tabView ? ' aria-current="page"' : '' ?>><?= app_escape($viewLabel($tabView)) ?></a>
+          <a class="detail-tab" href="<?= app_escape($reportUrl($tabView, $periodStart, $activeSeasonKey)) ?>"<?= $view === $tabView ? ' aria-current="page"' : '' ?>><?= app_escape($viewLabel($tabView)) ?></a>
           <?php endforeach; ?>
         </nav>
 
