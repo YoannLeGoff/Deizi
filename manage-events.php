@@ -194,9 +194,10 @@ app_header('Gestion des dates', $user);
             <?php if (app_can_manage_logistics($user)): ?>
             <?php $formulas = app_logistics_formulas(); ?>
             <?php $eventFormula = $editing !== null ? app_event_logistics(app_logistics_read(), (string) $editing['id'])['formula'] : null; ?>
-            <label for="event-formula"><?= app_escape(__('formule')) ?></label>
-            <select id="event-formula" name="formula">
-              <option value=""><?= app_escape(__('aucune')) ?></option>
+            <?php // Required as soon as formulas exist: a date without formula is left out by the "Formules" filter of the advanced views. ?>
+            <label for="event-formula"><?= app_escape(__('formule')) ?><?php if ($formulas !== []): ?> <span class="field-required" title="<?= app_escape(__('champ_obligatoire')) ?>">*</span><?php endif; ?></label>
+            <select id="event-formula" name="formula"<?= $formulas !== [] ? ' required' : '' ?>>
+              <option value=""><?= app_escape($formulas !== [] ? __('choisir_formule') : __('aucune')) ?></option>
               <?php foreach ($formulas as $formulaKey => $formulaLabel): ?>
               <option value="<?= app_escape($formulaKey) ?>"<?= $eventFormula === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
               <?php endforeach; ?>

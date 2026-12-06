@@ -33,6 +33,13 @@ $endTimeInput = $_POST['end_time'] ?? '';
 $status = $_POST['status'] ?? 'pending';
 $allDayInput = $_POST['all_day'] ?? '';
 $scalarInputs = [$titleInput, $date, $endDate, $timeInput, $locationInput, $urlInput, $endTimeInput, $status, $allDayInput];
+// Formula of the date: required from logisticians and administrators (who see the field) once
+// formulas exist, checked before anything is saved.
+if (app_can_manage_logistics($user) && array_key_exists('formula', $_POST) && app_logistics_formulas() !== []
+    && !(is_string($_POST['formula']) && isset(app_logistics_formulas()[$_POST['formula']]))) {
+    app_flash(__('choisissez_formule_date'), 'error');
+    app_redirect($formUrl);
+}
 if (array_filter($scalarInputs, static fn (mixed $value): bool => !is_string($value)) !== []) {
     http_response_code(400);
     exit(__('champs_levenement_sont_invalides_phrase'));

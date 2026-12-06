@@ -213,6 +213,8 @@ $rangeEnd = $upcomingOnly ? null : $periodEnd;
 $periodEvents = [];
 $eventsByDay = [];
 $statusCounts = array_fill_keys(array_keys(EVENT_STATUSES), 0);
+// Dates of the period left out by the "Formules" filter only (shown in a notice).
+$formulaHidden = 0;
 $monthCounts = array_fill_keys(array_keys($months), 0);
 $sourceEvents = read_json_file(app_data_path('events.json'));
 // Codes written in the planning labels: every concerned section for organizers and administrators;
@@ -244,6 +246,7 @@ foreach ($sourceEvents as $event) {
         continue;
     }
     if ($filtersFormulas && !in_array(app_event_logistics($logistics, $event['id'])['formula'] ?? '_none', $selectedFormulas, true)) {
+        $formulaHidden++;
         continue;
     }
     $displaySections = app_section_display_items(app_event_leaves($event));
@@ -476,6 +479,11 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
         <section class="management-panel detail-panel has-tabs reporting-panel" aria-label="<?= app_escape($viewLabel($view)) ?>">
           <div class="planning-summary">
             <p><?= app_escape($upcomingOnly ? __n('date_a_venir', 'dates_a_venir', $totalEvents) : __n('date_affichee_periode_period', 'dates_affichees_periode_period', $totalEvents, ['period' => $periodLabel])) ?> · <?= app_escape($sectionSummary) ?></p>
+            <?php if ($formulaHidden > 0): ?>
+            <?php // Same filters with every formula ticked ("Sans formule" included). ?>
+            <?php $allFormulasUrl = 'reporting.php?' . http_build_query(['vue' => $view, 'debut' => $periodStart->format('Y-m')] + ($activeSeasonKey !== null ? ['saison' => $activeSeasonKey] : []) + ['filtre' => '1', 'statut' => $selectedStatuses, 'section' => [...$selectedBranches, ...$selectedLeaves]] + ($showAllInformation ? ['infos' => '1'] : []) + ($showReserved ? ['reservees' => '1'] : []) + ['formules_envoyees' => '1', 'formule' => array_keys($formulaOptions)]); ?>
+            <p class="report-formula-notice" role="status"><?= app_escape(__n('date_masquee_filtre_formules', 'dates_masquees_filtre_formules', $formulaHidden)) ?> <a class="page-switch" href="<?= app_escape($allFormulasUrl) ?>"><?= app_escape(__('afficher_toutes_formules')) ?></a></p>
+            <?php endif; ?>
             <ul class="planning-legend" aria-label="<?= app_escape(__('legende_statuts')) ?>">
               <?php foreach (app_statuses() as $status => $label): ?>
               <li class="<?= in_array($status, $selectedStatuses, true) ? '' : 'is-hidden-status' ?>"<?= in_array($status, $selectedStatuses, true) ? '' : ' title="' . app_escape(__('masque_filtre')) . '"' ?>><span class="planning-dot planning-dot-<?= $status ?>" aria-hidden="true"></span><?= app_escape($label) ?> <span class="planning-legend-count"><?= $statusCounts[$status] ?></span></li>
