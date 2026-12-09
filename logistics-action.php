@@ -289,7 +289,8 @@ if ($action === 'save_generated_quote') {
             }
             $quantityInput = $line['quantity'] ?? '1';
             $quantity = is_string($quantityInput) && ctype_digit(trim($quantityInput)) ? (int) trim($quantityInput) : 0;
-            $unit = app_parse_amount($line['unit'] ?? '');
+            // A negative unit price is a deduction (subsidy, discount), shown as such on the quote.
+            $unit = app_parse_amount($line['unit'] ?? '', true);
             if ($quantity < 1 || $quantity > 999 || $unit === false || $unit === null) {
                 app_flash(__('ligne_label_indiquez_quantite_1_999', ['label' => $label]), 'error');
                 app_redirect($formUrl);
@@ -308,6 +309,7 @@ if ($action === 'save_generated_quote') {
         $date === null => __('date_devis_invalide_phrase'),
         $groups === [] => __('ajoutez_moins_ligne_devis_phrase'),
         max(array_map(static fn (array $group): int => app_quote_lines_total($group['lines']), $groups)) > LOGISTICS_MAX_CENTS => __('montant_dune_option_trop_eleve_phrase'),
+        min(array_map(static fn (array $group): int => app_quote_lines_total($group['lines']), $groups)) < 0 => __('montant_option_negatif_phrase'),
         default => null,
     };
     if ($error !== null) {

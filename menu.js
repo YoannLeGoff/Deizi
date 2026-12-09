@@ -380,8 +380,10 @@ document.querySelectorAll("[data-quote-groups]").forEach((container) => {
   const money = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const format = (cents) => `${money.format(cents / 100).replace(/\s/g, " ")} €`;
   const parseAmount = (value) => {
-    const match = value.replace(/[\s  €]/g, "").match(/^(\d{1,8})(?:[.,](\d{1,2}))?$/);
-    return match ? Number(match[1]) * 100 + Number((match[2] || "0").padEnd(2, "0")) : null;
+    const match = value.replace(/[\s  €]/g, "").replace("−", "-").match(/^(-?)(\d{1,8})(?:[.,](\d{1,2}))?$/);
+    if (!match) return null;
+    const cents = Number(match[2]) * 100 + Number((match[3] || "0").padEnd(2, "0"));
+    return match[1] === "-" ? -cents : cents;
   };
   const groups = () => [...container.querySelectorAll("[data-quote-group]")];
 
