@@ -939,19 +939,20 @@ function app_render_quote_workflow(): void
     <?php
 }
 
-// Scopes of the "Rapport" tab: the validated outings (dates whose logistics status code starts
-// with "c": confirmed, to invoice, paid), the dates to validate (codes starting with "b":
-// contract signed or received, awaiting confirmation or contract) and the proposals (the other
-// dates still open; codes starting with "z", cancelled or refused, are in none).
-const LOGISTICS_REPORT_SCOPES = ['saison', 'a_valider', 'proposition'];
+// Scopes of the dates by logistics status code: the validated outings ("c": confirmed, to
+// invoice, paid), the dates to validate ("b": contract signed or received, awaiting confirmation
+// or contract), the cancelled or refused dates ("z") and the proposals (the other dates still
+// open). The report never counts the cancelled or refused dates; the list of the dates leaves
+// them out unless their box is ticked.
+const LOGISTICS_REPORT_SCOPES = ['saison', 'a_valider', 'proposition', 'annulee'];
 
-function app_logistics_report_scope(array $event, array $logistics): ?string
+function app_logistics_report_scope(array $event, array $logistics): string
 {
     $code = strtolower(app_logistics_statuses()[app_event_logistics_status($event, $logistics)][0]);
     return match (true) {
         str_starts_with($code, 'c') => 'saison',
         str_starts_with($code, 'b') => 'a_valider',
-        str_starts_with($code, 'z') => null,
+        str_starts_with($code, 'z') => 'annulee',
         default => 'proposition',
     };
 }
