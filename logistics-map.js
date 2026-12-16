@@ -1,7 +1,22 @@
-// Map of the "Rapport" tab of the Logistique page: one marker per date whose roadmap gives
-// coordinates, read from data-report-map (Leaflet and OpenStreetMap tiles). Validated outings are
-// filled discs, proposals hollow ones.
+// "Rapport" tab of the Logistique page and "Carte" view of the advanced views: masonry of the
+// blocks of the report, and the map: one marker per date placed by its position, read from
+// data-report-map (Leaflet and OpenStreetMap tiles), labelled with its place. Validated outings
+// are filled discs, the other dates hollow ones.
 document.addEventListener("DOMContentLoaded", () => {
+  // Masonry of the blocks of the report: each block spans as many rows of the grid (4px) as its
+  // height, recomputed whenever a block changes size (map loaded, window resized, fonts).
+  const masonry = document.querySelector("[data-report-masonry]");
+  if (masonry && "ResizeObserver" in window) {
+    masonry.classList.add("is-masonry");
+    const blocks = [...masonry.children];
+    const layout = () => blocks.forEach((block) => {
+      const height = block.getBoundingClientRect().height + parseFloat(getComputedStyle(block).marginBottom);
+      block.style.gridRowEnd = `span ${Math.ceil(height / 4)}`;
+    });
+    const observer = new ResizeObserver(layout);
+    blocks.forEach((block) => observer.observe(block));
+  }
+
   const element = document.querySelector("[data-report-map]");
   if (!element || typeof L === "undefined") {
     return;
@@ -29,7 +44,9 @@ document.addEventListener("DOMContentLoaded", () => {
     fillOpacity: point.proposal ? 0.9 : 0.75,
     dashArray: point.proposal ? "3 3" : null,
   })
-    .bindPopup(`<strong><a href="${text(point.url)}">${text(point.title)}</a></strong><br>${text(point.date)}${point.location ? ` · ${text(point.location)}` : ""}<br><em>${text(point.status)}</em>`)
+    // Label: the "Lieu" of the date (its title when it has none).
+    .bindTooltip(point.location || point.title, { permanent: true, direction: "right", offset: [10, 0], className: "report-map-label" })
+    .bindPopup(`<strong>${point.url ? `<a href="${text(point.url)}">${text(point.title)}</a>` : text(point.title)}</strong><br>${text(point.date)}${point.location ? ` · ${text(point.location)}` : ""}<br><em>${text(point.status)}</em>`)
     .addTo(map));
   // Without any placed date, the map shows France.
   if (markers.length === 0) {

@@ -852,13 +852,35 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .report-tile-label { color: #42474a; font-size: 12px; font-weight: 600; }
 .report-tile-value { margin: 4px 0 !important; color: var(--ink); font: 700 24px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
 .report-tile-note { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.report-tile-value a, .report-sections-table .amount-cell a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.report-tile-value a:hover, .report-sections-table .amount-cell a:hover { color: var(--sea); text-decoration-color: currentColor; }
+.report-tile-value a, .report-sections-table .amount-cell a, .report-bar-value a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.report-tile-value a:hover, .report-sections-table .amount-cell a:hover, .report-bar-value a:hover { color: var(--sea); text-decoration-color: currentColor; }
 .report-map { height: 380px; margin: 8px 0 22px; border: 1px solid var(--line); z-index: 0; }
 @media (max-width: 520px) { .report-map { height: 300px; } }
-.report-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; margin-bottom: 22px; }
-.report-grid-half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.report-grid-half .report-map { height: 420px; margin-bottom: 0; }
+/* Blocks of the report: two columns; with JavaScript, a masonry (each block spans the rows of
+   its height, set by logistics-map.js, so a short block does not leave a gap under it). */
+.report-masonry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; margin-bottom: 22px; }
+.report-masonry.is-masonry { grid-auto-rows: 4px; row-gap: 0; }
+.report-masonry.is-masonry > .report-block { margin-bottom: 24px; }
+.report-masonry .report-map { height: 420px; margin-bottom: 0; }
+/* Map of the advanced views (reporting.php, "Carte"). */
+.reporting-map { height: 620px; margin-top: 12px; }
+@media (max-width: 520px) { .reporting-map { height: 420px; } }
+.logistics-sheet-link { display: inline-flex; align-items: center; gap: 8px; color: var(--sea); text-decoration: none; }
+.logistics-sheet-link .menu-icon { flex: 0 0 auto; width: 16px; height: 16px; opacity: .7; }
+.logistics-sheet-link:hover .menu-icon, .logistics-sheet-link:focus-visible .menu-icon { opacity: 1; }
+.report-map-label { padding: 2px 6px; font: 600 11px var(--sans); }
+/* Position of the place in the date form (place-picker.js). */
+/* Folded block, lightly tinted with the colour of the links. */
+.place-picker { margin: 10px 0 4px; padding: 10px 14px; background: rgba(8, 126, 149, .06); border: 1px solid rgba(8, 126, 149, .22); border-radius: 6px; }
+.place-picker > summary { color: var(--sea); font-size: 13px; font-weight: 700; cursor: pointer; }
+.place-picker-state { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.place-picker-state.is-placed { color: var(--sea); }
+.place-picker-body { display: grid; gap: 7px; margin-top: 10px; }
+.place-picker-body > .field-help, .place-picker-actions .field-help { margin: 0; }
+.place-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.place-picker-map { height: 280px; border: 1px solid var(--line); z-index: 0; }
+/* Title of each block of the report: a rule above it separates the blocks. */
+.report-masonry > .report-block > h3:first-child { padding-top: 10px; border-top: 2px solid var(--sea); }
 .report-block h3 { margin: 0 0 10px; color: var(--sea); font: 700 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; }
 .report-block h3:not(:first-child) { margin-top: 20px; }
 .report-bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -881,7 +903,7 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .report-table td { padding: 7px 10px; }
 .report-table tfoot th, .report-table tfoot td { padding: 9px 10px; color: var(--ink); font-size: 12px; font-weight: 700; text-align: left; text-transform: none; border-top: 2px solid var(--line); border-bottom: 0; }
 .report-table .amount-cell { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) { .report-grid { grid-template-columns: 1fr; } .report-bars li { grid-template-columns: minmax(0, 1fr) 60px 28px; } }
+@media (max-width: 760px) { .report-masonry { grid-template-columns: minmax(0, 1fr); } .report-bars li { grid-template-columns: minmax(0, 1fr) 60px 28px; } }
 .fee-formula { max-width: 420px; margin-bottom: 6px; }
 .fee-formula select { width: 100%; min-height: 42px; padding: 8px 10px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 3px; font: 13px var(--sans); }
 .logistics-admin-note { margin-bottom: 16px; }

@@ -4,7 +4,8 @@ declare(strict_types=1);
 // "Vues avancées" (menu "Vues"), for every member, one tab per view over 12 rolling months:
 // the list of the dates, and the planning (one column per month, one page per six months).
 // Logisticians and administrators also have the board view ("Conseil d'administration"): the
-// upcoming dates, from today on, with their place, title, audience and comment.
+// upcoming dates, from today on, with their place, title, audience and comment. The map
+// ("Carte") places the dates of the filters by their position, like the map of the Logistique report.
 // As on the agenda, artists only see the dates and sections that concern them.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
@@ -15,6 +16,7 @@ const REPORTING_VIEWS = [
     'liste' => 'Liste des dates',
     'planning' => 'Planning annuel',
     'ca' => 'Conseil d’administration',
+    'carte' => 'Carte',
 ];
 
 $timezone = new DateTimeZone('Europe/Paris');
@@ -173,6 +175,9 @@ $showColumn = static fn (string $column): bool => in_array($column, $shownColumn
 // formulas are named by the association (Paramètres des devis › Formules).
 $logistics = $showColumn('formule') || $showColumn('cachet') || $filtersFormulas ? app_logistics_read() : [];
 $formulaLabels = $showColumn('formule') ? app_logistics_formulas() : [];
+// Map view: the dates of the filters placed by their position; 'mapUnplaced' counts the others.
+$mapPoints = [];
+$mapUnplaced = 0;
 
 $isDefaultFilter = $selectedStatuses === $defaultStatuses && $selectedLeaves === $defaultLeaves
     && $selectedBranches === $defaultBranches && $showAllInformation && $showReserved && !$filtersFormulas;
@@ -248,6 +253,24 @@ foreach ($sourceEvents as $event) {
     if ($filtersFormulas && !in_array(app_event_logistics($logistics, $event['id'])['formula'] ?? '_none', $selectedFormulas, true)) {
         $formulaHidden++;
         continue;
+    }
+    if ($view === 'carte') {
+        $point = app_event_coordinates($event) ?? app_map_coordinates(app_event_roadmap($event)['location_url']);
+        if ($point === null) {
+            $mapUnplaced++;
+        } else {
+            $mapPoints[] = [
+                'lat' => round($point[0], 6),
+                'lng' => round($point[1], 6),
+                'title' => $event['title'],
+                'date' => $start->format('d/m/Y'),
+                'location' => is_string($event['location'] ?? null) ? trim($event['location']) : '',
+                'status' => app_statuses()[$status],
+                // Confirmed and completed dates are filled discs, the others hollow ones.
+                'proposal' => !in_array($status, ['confirmed', 'completed'], true),
+                'url' => app_user_can_see_event($user, $event) ? 'event.php?' . http_build_query(['id' => $event['id']]) : '',
+            ];
+        }
     }
     $displaySections = app_section_display_items(app_event_leaves($event));
     $isTutti = ($event['tutti'] ?? false) === true;
@@ -326,6 +349,7 @@ $sectionSummary .= $filtersFormulas ? __('formules_resume', ['n' => count($selec
 $viewLabel = static fn (string $view): string => match ($view) {
     'planning' => __('planning_annuel'),
     'ca' => __('conseil_administration'),
+    'carte' => __('carte'),
     default => __('liste_dates'),
 };
 
@@ -539,6 +563,16 @@ app_header(__('vues_avancees_view', ['view' => $viewLabel($view)]), $user);
             </table>
           </div>
           <?php endif; ?>
+
+          <?php elseif ($view === 'carte'): ?>
+          <p class="field-help"><?= app_escape(__('carte_dates_aide')) ?><?php if ($mapUnplaced > 0): ?> <strong><?= app_escape(__n('date_sans_lieu_geolocalise', 'dates_sans_lieu_geolocalise', $mapUnplaced)) ?></strong><?php endif; ?></p>
+          <?php if ($mapPoints === []): ?>
+          <p class="muted-copy"><?= app_escape(__('aucune_date_geolocalisee_phrase')) ?></p>
+          <?php endif; ?>
+          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+          <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+          <script src="<?= app_escape(app_asset_url('logistics-map.js')) ?>" defer></script>
+          <div class="report-map reporting-map" data-report-map="<?= app_escape(json_encode($mapPoints, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>" data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" role="region" aria-label="<?= app_escape(__('carte')) ?>"></div>
 
           <?php elseif ($view === 'liste'): ?>
           <?php if ($periodEvents === []): ?>

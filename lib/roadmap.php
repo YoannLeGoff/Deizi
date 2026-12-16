@@ -278,6 +278,29 @@ function app_normalize_roadmap(mixed $raw): array
     ];
 }
 
+// Coordinates [latitude, longitude] of a "lat,lng" value, or null.
+function app_parse_coordinates(mixed $value): ?array
+{
+    if (!is_string($value) || preg_match('/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $value, $match) !== 1) {
+        return null;
+    }
+    [$lat, $lng] = [(float) $match[1], (float) $match[2]];
+    return abs($lat) <= 90 && abs($lng) <= 180 ? [$lat, $lng] : null;
+}
+
+// Position of the place of a date ("coordinates": "lat,lng", set in the date form by
+// place-picker.js; never shown, used by the map of the Logistique report), or null.
+function app_event_coordinates(array $event): ?array
+{
+    return app_parse_coordinates($event['coordinates'] ?? '');
+}
+
+// "lat,lng" value stored for a position.
+function app_format_coordinates(array $point): string
+{
+    return sprintf('%.6F,%.6F', $point[0], $point[1]);
+}
+
 // Coordinates [latitude, longitude] of a map link of a roadmap ("Lien vers le lieu (plan)"), or
 // null when none can be read from the link itself: Google Maps (pin "!3d…!4d…", "@lat,lng",
 // "?q=lat,lng", "query=", "ll=", "destination="…), OpenStreetMap ("mlat/mlon", "#map=z/lat/lng")

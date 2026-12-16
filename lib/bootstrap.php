@@ -1040,6 +1040,8 @@ const EVENT_LOG_FIELDS = [
     'time' => 'Heure de début',
     'end_time' => 'Heure de fin',
     'location' => 'Lieu',
+    'geo_place' => 'Lieu à géolocaliser',
+    'coordinates' => 'Position sur la carte',
     'url' => 'Lien',
     'sections' => 'Sections',
     'tutti' => 'Tutti',
@@ -1049,7 +1051,7 @@ const EVENT_LOG_FIELDS = [
     'roadmap' => 'Feuille de route',
     'roadmap_disabled' => 'Feuille de route non disponible',
 ];
-const EVENT_LOG_TEXT_FIELDS = ['comment', 'admin_note', 'roadmap'];
+const EVENT_LOG_TEXT_FIELDS = ['comment', 'admin_note', 'roadmap', 'coordinates'];
 
 // Comparable value of a date field, as shown in the journal.
 function app_event_log_value(array $event, string $field): string
@@ -2012,6 +2014,8 @@ const MENU_ICONS = [
     'gear' => '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
     'user' => '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.8 19a6 6 0 0 1 10.4 0"/>',
     'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+    // Tool: the logistics follow-up of a date (list of the Logistique page).
+    'wrench' => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z"/>',
 ];
 
 function app_menu_icon(string $name): string

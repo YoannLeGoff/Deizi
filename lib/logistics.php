@@ -940,15 +940,17 @@ function app_render_quote_workflow(): void
 }
 
 // Scopes of the "Rapport" tab: the validated outings (dates whose logistics status code starts
-// with "c": confirmed, to invoice, paid) and the proposals (the other dates still open; codes
-// starting with "z", cancelled or refused, are in neither).
-const LOGISTICS_REPORT_SCOPES = ['saison', 'proposition'];
+// with "c": confirmed, to invoice, paid), the dates to validate (codes starting with "b":
+// contract signed or received, awaiting confirmation or contract) and the proposals (the other
+// dates still open; codes starting with "z", cancelled or refused, are in none).
+const LOGISTICS_REPORT_SCOPES = ['saison', 'a_valider', 'proposition'];
 
 function app_logistics_report_scope(array $event, array $logistics): ?string
 {
     $code = strtolower(app_logistics_statuses()[app_event_logistics_status($event, $logistics)][0]);
     return match (true) {
         str_starts_with($code, 'c') => 'saison',
+        str_starts_with($code, 'b') => 'a_valider',
         str_starts_with($code, 'z') => null,
         default => 'proposition',
     };
@@ -980,7 +982,6 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
     }
 
     $statuses = app_logistics_statuses();
-    $quoteStatuses = app_quote_statuses();
     $figures = [
         'season' => $bySeason[$seasonKey]['season'],
         'dates' => 0,
@@ -992,9 +993,9 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         'costs' => 0,
         'with_both' => 0,
         'statuses' => array_fill_keys(array_keys($statuses), 0),
-        // Dates by status of the date (the status seen by the artists, managers and organizers).
+        // Dates by status of the date (the status seen by the artists, managers and organizers),
+        // counted on all the dates of the season, the scopes left aside.
         'event_statuses' => array_fill_keys(array_keys(EVENT_STATUSES), 0),
-        'quote_statuses' => array_fill_keys(array_keys($quoteStatuses), 0),
         'quotes' => 0,
         'needs' => [],
         'months' => [],
@@ -1003,17 +1004,20 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         // Dates and fees by formula (one formula per date): key ("" without formula) =>
         // [dates, fee, with_fee], in the order of the formulas.
         'formulas' => [],
-        // Dates placed on the map: their roadmap "location_url" gives the coordinates;
-        // 'unplaced' counts the dates without a usable link.
+        // Dates placed on the map: their position ("coordinates"), otherwise the coordinates of
+        // the "location_url" of their roadmap; 'unplaced' counts the dates without either.
         'map' => [],
         'unplaced' => 0,
     ];
     foreach ($bySeason[$seasonKey]['events'] as $event) {
+        // Dates by status of the date: every date of the season, whatever the scopes.
+        $eventStatus = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
+        $figures['event_statuses'][$eventStatus]++;
         $scope = app_logistics_report_scope($event, $logistics);
         if (!in_array($scope, $scopes, true)) {
             continue;
         }
-        $point = app_map_coordinates(app_event_roadmap($event)['location_url']);
+        $point = app_event_coordinates($event) ?? app_map_coordinates(app_event_roadmap($event)['location_url']);
         if ($point === null) {
             $figures['unplaced']++;
         } else {
@@ -1024,15 +1028,13 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
                 'date' => (string) $event['date'],
                 'location' => is_string($event['location'] ?? null) ? $event['location'] : '',
                 'status' => app_logistics_statuses()[app_event_logistics_status($event, $logistics)][1],
-                'proposal' => $scope === 'proposition',
-                'url' => 'logistics.php?' . http_build_query(['event' => (string) $event['id']]),
+                'proposal' => $scope !== 'saison',
+                'url' => 'event.php?' . http_build_query(['id' => (string) $event['id']]),
             ];
         }
         $followUp = app_event_logistics($logistics, (string) $event['id']);
         $figures['dates']++;
         $figures['statuses'][app_event_logistics_status($event, $logistics)]++;
-        $eventStatus = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
-        $figures['event_statuses'][$eventStatus]++;
         $formula = $followUp['formula'] ?? '';
         $figures['formulas'][$formula] ??= ['dates' => 0, 'fee' => 0, 'with_fee' => 0];
         $figures['formulas'][$formula]['dates']++;
@@ -1062,7 +1064,6 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         }
         foreach (app_logistics_quotes($followUp, 'sent') as $quote) {
             $figures['quotes']++;
-            $figures['quote_statuses'][$quote['status']] = ($figures['quote_statuses'][$quote['status']] ?? 0) + 1;
         }
         foreach (app_logistics_need_blocks($followUp) as $block) {
             $retained = app_logistics_accepted_total($block['quotes']);
@@ -1073,8 +1074,8 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         }
     }
     ksort($figures['months']);
-    // Every formula is listed (0 when it has no date), then the dates without formula if any.
-    $figures['formulas'] = array_replace(array_fill_keys(array_keys(app_logistics_formulas()), ['dates' => 0, 'fee' => 0, 'with_fee' => 0]), $figures['formulas']);
+    // The formulas that have dates, in the order of the formulas, then the dates without formula if any.
+    $figures['formulas'] = array_replace(array_intersect_key(array_fill_keys(array_keys(app_logistics_formulas()), null), $figures['formulas']), $figures['formulas']);
     if (isset($figures['formulas'][''])) {
         $withoutFormula = $figures['formulas'][''];
         unset($figures['formulas']['']);

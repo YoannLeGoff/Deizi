@@ -195,6 +195,16 @@ $updated = [
     'location' => $location,
     'sections' => $selectedSections,
 ];
+// Place to geolocate (searched on the map, distinct from the "Lieu" shown) and its position on
+// the map (hidden field), both in the folded block of the date form (place-picker.js).
+$geoPlace = app_clean_line($_POST['geo_place'] ?? '', 300);
+if ($geoPlace !== '') {
+    $updated['geo_place'] = $geoPlace;
+}
+$coordinates = app_parse_coordinates($_POST['coordinates'] ?? '');
+if ($coordinates !== null) {
+    $updated['coordinates'] = app_format_coordinates($coordinates);
+}
 if ($endDate !== '') {
     $updated['end_date'] = $endDate;
 }
@@ -219,7 +229,7 @@ $forbidden = false;
 $notReserved = false;
 $savedEventId = $eventId !== '' ? $eventId : bin2hex(random_bytes(16));
 $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
-$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $isScopedManager, $guestSections, $endDate, $url, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
+$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $isScopedManager, $guestSections, $endDate, $url, $coordinates, $geoPlace, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
     // Files of the documents: new uploads, and the files this date already had.
     $keepDocuments = static function (array $previousFiles) use ($postedDocuments): array {
         return app_roadmap_documents(array_map(
@@ -258,6 +268,12 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
             }
             if ($url === '') {
                 unset($event['url']);
+            }
+            if ($coordinates === null) {
+                unset($event['coordinates']);
+            }
+            if ($geoPlace === '') {
+                unset($event['geo_place']);
             }
             if ($endTime === '') {
                 unset($event['end_time']);
