@@ -152,22 +152,22 @@ if ($event === null):
             <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('devis_annexes_retenus')) ?></p><p class="report-tile-value"><?= $money(array_sum($figures['needs'])) ?></p><p class="report-tile-note"><?= app_escape(__('devis_acceptes_tous_besoins_confondus')) ?></p></div>
           </div>
 
-          <section class="report-block" aria-labelledby="report-map-title">
-            <h3 id="report-map-title"><?= app_escape(__('carte_dates')) ?></h3>
-            <p class="field-help"><?= app_escape(__('carte_dates_aide')) ?><?php if ($figures['unplaced'] > 0): ?> <strong><?= app_escape(__n('date_sans_lieu_geolocalise', 'dates_sans_lieu_geolocalise', $figures['unplaced'])) ?></strong><?php endif; ?></p>
-            <?php if ($figures['map'] === []): ?>
-            <p class="muted-copy"><?= app_escape(__('aucune_date_geolocalisee_phrase')) ?></p>
-            <?php endif; ?>
-            <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-            <script src="<?= app_escape(app_asset_url('logistics-map.js')) ?>" defer></script>
-            <?php
-                $mapPoints = array_map(static fn (array $point): array => ['date' => $formatDate($point['date'])] + $point, $figures['map']);
-            ?>
-            <div class="report-map" data-report-map="<?= app_escape(json_encode($mapPoints, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>" data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" role="region" aria-label="<?= app_escape(__('carte_dates')) ?>"></div>
-          </section>
+          <div class="report-grid report-grid-half">
+            <section class="report-block" aria-labelledby="report-map-title">
+              <h3 id="report-map-title"><?= app_escape(__('carte_dates')) ?></h3>
+              <p class="field-help"><?= app_escape(__('carte_dates_aide')) ?><?php if ($figures['unplaced'] > 0): ?> <strong><?= app_escape(__n('date_sans_lieu_geolocalise', 'dates_sans_lieu_geolocalise', $figures['unplaced'])) ?></strong><?php endif; ?></p>
+              <?php if ($figures['map'] === []): ?>
+              <p class="muted-copy"><?= app_escape(__('aucune_date_geolocalisee_phrase')) ?></p>
+              <?php endif; ?>
+              <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+              <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+              <script src="<?= app_escape(app_asset_url('logistics-map.js')) ?>" defer></script>
+              <?php
+                  $mapPoints = array_map(static fn (array $point): array => ['date' => $formatDate($point['date'])] + $point, $figures['map']);
+              ?>
+              <div class="report-map" data-report-map="<?= app_escape(json_encode($mapPoints, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>" data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" role="region" aria-label="<?= app_escape(__('carte_dates')) ?>"></div>
+            </section>
 
-          <div class="report-grid">
             <section class="report-block" aria-labelledby="report-statuses-title">
               <h3 id="report-statuses-title"><?= app_escape(__('dates_statut')) ?></h3>
               <?php
@@ -186,35 +186,35 @@ if ($event === null):
                 <?php endforeach; ?>
               </ul>
             </section>
-
-            <section class="report-block" aria-labelledby="report-quotes-title">
-              <h3 id="report-quotes-title"><?= app_escape(__('devis_organisateurs_statut')) ?></h3>
-              <?php if ($figures['quotes'] === 0): ?>
-              <p class="muted-copy"><?= app_escape(__('aucun_devis_organisateur_cette_saison_phrase')) ?></p>
-              <?php else: ?>
-              <table class="log-table report-table">
-                <tbody>
-                  <?php foreach (app_quote_statuses() as $statusKey => [$statusLabel, $statusType]): ?>
-                  <tr><td><span class="quote-status quote-status-<?= app_escape($statusType) ?>"><?= app_escape($statusLabel) ?></span></td><td class="amount-cell"><?= $figures['quote_statuses'][$statusKey] ?? 0 ?></td></tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-              <?php endif; ?>
-
-              <h3><?= app_escape(__('devis_annexes_retenus_besoin')) ?></h3>
-              <?php if ($figures['needs'] === []): ?>
-              <p class="muted-copy"><?= app_escape(__('aucun_devis_annexe_accepte_cette_saison_phrase')) ?></p>
-              <?php else: ?>
-              <table class="log-table report-table">
-                <tbody>
-                  <?php foreach ($figures['needs'] as $need => $amount): ?>
-                  <tr><td><?= app_escape($need) ?></td><td class="amount-cell"><?= $money($amount) ?></td></tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-              <?php endif; ?>
-            </section>
           </div>
+
+          <section class="report-block" aria-labelledby="report-quotes-title">
+            <h3 id="report-quotes-title"><?= app_escape(__('devis_organisateurs_statut')) ?></h3>
+            <?php if ($figures['quotes'] === 0): ?>
+            <p class="muted-copy"><?= app_escape(__('aucun_devis_organisateur_cette_saison_phrase')) ?></p>
+            <?php else: ?>
+            <table class="log-table report-table">
+              <tbody>
+                <?php foreach (app_quote_statuses() as $statusKey => [$statusLabel, $statusType]): ?>
+                <tr><td><span class="quote-status quote-status-<?= app_escape($statusType) ?>"><?= app_escape($statusLabel) ?></span></td><td class="amount-cell"><?= $figures['quote_statuses'][$statusKey] ?? 0 ?></td></tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+            <?php endif; ?>
+
+            <h3><?= app_escape(__('devis_annexes_retenus_besoin')) ?></h3>
+            <?php if ($figures['needs'] === []): ?>
+            <p class="muted-copy"><?= app_escape(__('aucun_devis_annexe_accepte_cette_saison_phrase')) ?></p>
+            <?php else: ?>
+            <table class="log-table report-table">
+              <tbody>
+                <?php foreach ($figures['needs'] as $need => $amount): ?>
+                <tr><td><?= app_escape($need) ?></td><td class="amount-cell"><?= $money($amount) ?></td></tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+            <?php endif; ?>
+          </section>
 
           <div class="report-grid">
           <section class="report-block" aria-labelledby="report-formulas-title">
