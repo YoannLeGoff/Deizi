@@ -852,6 +852,10 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 .report-tile-label { color: #42474a; font-size: 12px; font-weight: 600; }
 .report-tile-value { margin: 4px 0 !important; color: var(--ink); font: 700 24px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
 .report-tile-note { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.report-tile-value a, .report-sections-table .amount-cell a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.report-tile-value a:hover, .report-sections-table .amount-cell a:hover { color: var(--sea); text-decoration-color: currentColor; }
+.report-map { height: 380px; margin: 8px 0 22px; border: 1px solid var(--line); z-index: 0; }
+@media (max-width: 520px) { .report-map { height: 300px; } }
 .report-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; margin-bottom: 22px; }
 .report-block h3 { margin: 0 0 10px; color: var(--sea); font: 700 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; }
 .report-block h3:not(:first-child) { margin-top: 20px; }

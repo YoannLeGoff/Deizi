@@ -278,6 +278,33 @@ function app_normalize_roadmap(mixed $raw): array
     ];
 }
 
+// Coordinates [latitude, longitude] of a map link of a roadmap ("Lien vers le lieu (plan)"), or
+// null when none can be read from the link itself: Google Maps (pin "!3d…!4d…", "@lat,lng",
+// "?q=lat,lng", "query=", "ll=", "destination="…), OpenStreetMap ("mlat/mlon", "#map=z/lat/lng")
+// and "geo:" links. Short links (maps.app.goo.gl…) carry no coordinates and give null.
+function app_map_coordinates(string $url): ?array
+{
+    $url = rawurldecode($url);
+    $number = '(-?\d{1,3}(?:\.\d+)?)';
+    $patterns = [
+        '/!3d' . $number . '!4d' . $number . '/',
+        '/[?&#](?:mlat=' . $number . '&mlon=' . $number . ')/',
+        '/#map=\d+(?:\.\d+)?\/' . $number . '\/' . $number . '/',
+        '/[?&](?:q|query|ll|sll|center|destination|daddr|saddr)=(?:loc:)?' . $number . ',\s*\+?' . $number . '(?:$|[&,#])/',
+        '/@' . $number . ',' . $number . '/',
+        '/^geo:' . $number . ',' . $number . '/',
+    ];
+    foreach ($patterns as $pattern) {
+        if (preg_match($pattern, $url, $match) === 1) {
+            [$lat, $lng] = [(float) $match[1], (float) $match[2]];
+            if (abs($lat) <= 90 && abs($lng) <= 180 && ($lat !== 0.0 || $lng !== 0.0)) {
+                return [$lat, $lng];
+            }
+        }
+    }
+    return null;
+}
+
 function app_event_roadmap(array $event): array
 {
     return app_normalize_roadmap($event['roadmap'] ?? []);

@@ -939,10 +939,26 @@ function app_render_quote_workflow(): void
     <?php
 }
 
+// Scopes of the "Rapport" tab: the validated outings (dates whose logistics status code starts
+// with "c": confirmed, to invoice, paid) and the proposals (the other dates still open; codes
+// starting with "z", cancelled or refused, are in neither).
+const LOGISTICS_REPORT_SCOPES = ['saison', 'proposition'];
+
+function app_logistics_report_scope(array $event, array $logistics): ?string
+{
+    $code = strtolower(app_logistics_statuses()[app_event_logistics_status($event, $logistics)][0]);
+    return match (true) {
+        str_starts_with($code, 'c') => 'saison',
+        str_starts_with($code, 'z') => null,
+        default => 'proposition',
+    };
+}
+
 // "Rapport" tab of the Logistique page: figures of one season, for the dates of that season
-// (reserved dates only when $withReserved). Returns the seasons that have dates (most recent
-// first) and, for the chosen one, the counts and amounts shown by the dashboard.
-function app_logistics_report(array $events, array $logistics, ?string $seasonKey, bool $withReserved): array
+// (reserved dates only when $withReserved) that belong to one of $scopes (see
+// LOGISTICS_REPORT_SCOPES). Returns the seasons that have dates (most recent first) and, for the
+// chosen one, the counts and amounts shown by the dashboard and the dates placed on the map.
+function app_logistics_report(array $events, array $logistics, ?string $seasonKey, bool $withReserved, array $scopes = ['saison']): array
 {
     $seasonStart = app_season_start();
     $bySeason = [];
@@ -987,8 +1003,31 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         // Dates and fees by formula (one formula per date): key ("" without formula) =>
         // [dates, fee, with_fee], in the order of the formulas.
         'formulas' => [],
+        // Dates placed on the map: their roadmap "location_url" gives the coordinates;
+        // 'unplaced' counts the dates without a usable link.
+        'map' => [],
+        'unplaced' => 0,
     ];
     foreach ($bySeason[$seasonKey]['events'] as $event) {
+        $scope = app_logistics_report_scope($event, $logistics);
+        if (!in_array($scope, $scopes, true)) {
+            continue;
+        }
+        $point = app_map_coordinates(app_event_roadmap($event)['location_url']);
+        if ($point === null) {
+            $figures['unplaced']++;
+        } else {
+            $figures['map'][] = [
+                'lat' => round($point[0], 6),
+                'lng' => round($point[1], 6),
+                'title' => (string) $event['title'],
+                'date' => (string) $event['date'],
+                'location' => is_string($event['location'] ?? null) ? $event['location'] : '',
+                'status' => app_logistics_statuses()[app_event_logistics_status($event, $logistics)][1],
+                'proposal' => $scope === 'proposition',
+                'url' => 'logistics.php?' . http_build_query(['event' => (string) $event['id']]),
+            ];
+        }
         $followUp = app_event_logistics($logistics, (string) $event['id']);
         $figures['dates']++;
         $figures['statuses'][app_event_logistics_status($event, $logistics)]++;
