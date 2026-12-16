@@ -9,8 +9,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const points = JSON.parse(element.dataset.reportMap);
   const color = getComputedStyle(document.documentElement).getPropertyValue("--sea").trim() || "#1f6f78";
   const map = L.map(element, { scrollWheelZoom: false });
+  // The tile servers of OpenStreetMap refuse requests without a Referer, which the site's
+  // "Referrer-Policy: same-origin" would leave out: the tiles send the origin of the site.
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18,
+    referrerPolicy: "strict-origin-when-cross-origin",
     attribution: element.dataset.attribution,
   }).addTo(map);
   const text = (value) => {
