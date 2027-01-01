@@ -883,8 +883,8 @@ h2 { margin-bottom: 0; font-size: clamp(34px, 4.4vw, 53px); line-height: 1.1; fo
 /* Map of the advanced views (reporting.php, "Carte"). */
 .reporting-map { height: 620px; margin-top: 12px; }
 @media (max-width: 520px) { .reporting-map { height: 420px; } }
-.logistics-row-place { display: inline-flex; align-items: center; gap: 3px; }
-.logistics-row-place .menu-icon { flex: 0 0 auto; width: 12px; height: 12px; }
+/* Plain text flow: the place and the formula after it share the same baseline, also when they wrap. */
+.logistics-row-place .menu-icon { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; }
 .logistics-sheet-link { display: inline-flex; align-items: center; gap: 8px; color: var(--sea); text-decoration: none; }
 .logistics-sheet-link .menu-icon { flex: 0 0 auto; width: 16px; height: 16px; opacity: .7; }
 .logistics-sheet-link:hover .menu-icon, .logistics-sheet-link:focus-visible .menu-icon { opacity: 1; }
