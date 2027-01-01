@@ -80,6 +80,7 @@ const RIGHTS_MATRIX = [
         ['Déclarer ses propres trajets et renoncer à leur remboursement (jamais « en tant que » ; sauf comptes « Mineur »)', [false, false, false, true, true]],
         ['Contrôler les déclarations de frais des autres : accepter, renvoyer, écarter un trajet, noter la comptabilisation (jamais la sienne)', [false, false, false, true, true]],
         ['Imprimer le récapitulatif d’une déclaration de frais transmise (chaque membre : la sienne)', [false, false, false, true, true]],
+        ['Exporter en CSV les déclarations de frais acceptées (trajets, comptabilité)', [false, false, false, true, true]],
         ['Voir les barèmes, réglages et déclarations de frais dans le journal d’audit', [false, false, false, true, true]],
     ],
     'Configuration' => [

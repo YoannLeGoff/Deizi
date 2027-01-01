@@ -32,5 +32,7 @@
 
 ## Exports CSV
 
+Déclarations acceptées de l'année seulement ; sans les trajets écartés ou faits « Sans ma voiture ». Les km calculés et retenus sont ceux du trajet complet, retour compris.
+
 - **Trajets** : membre, date, lieu, mission, mode, sens, départ, arrivée, km calculés, km retenus, justification, véhicule, puissance, montant.
 - **Comptable** : membre, année des trajets, date de renonciation, montant, date de comptabilisation.

@@ -89,7 +89,7 @@
 
 - [x] T027 [US3] Onglet Déclarations dans `mileage-admin.php` : liste, détail, alertes sur les dates, le barème et les distances corrigées (FR-014, FR-018)
 - [x] T028 [US3] Actions `accept`, `return`, `exclude_trip` et `set_accounted` dans `mileage-admin-action.php` (FR-015, FR-049, FR-051, FR-059), selon `data-model.md` `declarations.review`, `declarations.accounted_on` et `Trajet.excluded`
-- [ ] T029 [US3] Exports CSV des trajets et comptable dans `mileage-admin-action.php`, selon `contracts/pages.md`
+- [x] T029 [US3] Exports CSV des trajets et comptable dans `mileage-admin-action.php`, selon `contracts/pages.md`
 - [ ] T030 [US3] Archives dans `mileage-admin.php` et purge quotidienne dans `lib/mileage.php` (FR-052 à FR-054 ; research §9)
 
 **Checkpoint**: cycle complet.

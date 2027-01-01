@@ -291,6 +291,17 @@ $check('set aside once', null, app_mileage_exclude_trip($reduced, 'e1', ['reason
 $check('unknown trip', null, app_mileage_exclude_trip($snapshot, 'e9', ['reason' => 'x']));
 $check('nothing left', 'empty', app_mileage_acceptance_problem($data['settings'], ['snapshot' => app_mileage_exclude_trip($reduced, 'e2', ['reason' => 'x'])] + $submitted, $alerts(), ['power', 'signed_copy']));
 
+// CSV exports: accepted declarations only, without the trips set aside.
+$accepted = ['status' => 'accepted', 'accounted_on' => '2027-01-15'] + $submitted;
+$corrected = $accepted;
+$corrected['snapshot']['trips'][1] = ['corrected' => 600, 'distance' => 1200, 'reason' => 'Déviation'] + $corrected['snapshot']['trips'][1];
+$rows = app_mileage_export_rows([$accepted], 'trips');
+$check('export: one row per trip, by date', [['7,0', '7,0', 6, '4,66'], ['109,4', '109,4', 6, '72,75']], array_map(static fn (array $row): array => [$row[8], $row[9], $row[12], $row[13]], $rows));
+$check('export: computed and counted, both ways', ['109,4', '120,0', 'Déviation'], array_slice(app_mileage_export_rows([$corrected], 'trips')[1], 8, 3));
+$check('export: accounting', [['Anna Le Gall', 2026, '30/12/2026', '77,41', '15/01/2027']], app_mileage_export_rows([$accepted], 'accounting'));
+$check('export: without the trip set aside', [['4,66'], '4,66'], [array_column(app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'trips'), 13), app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'accounting')[0][3]]);
+$check('export: nothing that is not accepted', [[], []], [app_mileage_export_rows([$submitted, ['status' => 'returned'] + $submitted], 'trips'), app_mileage_export_rows([$submitted], 'accounting')]);
+
 // Dates without a location (data-cleanse.php).
 $check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
     ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],

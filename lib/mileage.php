@@ -1253,6 +1253,56 @@ function app_mileage_snapshot_totals(array $snapshot, array $scale, ?callable $d
     return app_mileage_totals($trips, $snapshot['vehicles'], $scale);
 }
 
+// CSV rows of the accepted declarations among $declarations, by member: "trips", one per trip that
+// counts, or "accounting", one per declaration. Kilometres and euros are written as "107,8", for a
+// spreadsheet.
+function app_mileage_export_rows(array $declarations, string $kind): array
+{
+    $decimal = static fn (?int $value, int $decimals): string => $value === null ? '' : number_format($value / 10 ** $decimals, $decimals, ',', '');
+    $day = static fn (?string $date): string => app_parse_date($date)?->format('d/m/Y') ?? '';
+    $rows = [];
+    foreach ($declarations as $declaration) {
+        $snapshot = $declaration['snapshot'];
+        if ($declaration['status'] !== 'accepted' || $snapshot === null) {
+            continue;
+        }
+        $name = app_mileage_full_name($snapshot['member']) ?: $snapshot['member']['username'];
+        $order = [app_ascii($name), $declaration['id']];
+        if ($kind === 'accounting') {
+            $at = (string) ($declaration['waiver']['at'] ?? '');
+            $signed = $at !== '' ? date_create_immutable($at) : false;
+            $signedOn = $signed !== false ? $signed->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y') : '';
+            $rows[] = [$order, [$name, $declaration['year'], $signedOn, $decimal($snapshot['totals']['amount'], 2), $day($declaration['accounted_on'])]];
+            continue;
+        }
+        foreach ($snapshot['trips'] as $trip) {
+            if ($trip['mode'] === 'none' || is_array($trip['excluded'] ?? null)) {
+                continue;
+            }
+            $vehicle = $snapshot['vehicles'][$trip['vehicle_id']] ?? null;
+            $rows[] = [[...$order, $trip['date']], [
+                $name,
+                $day($trip['date']),
+                $trip['location'],
+                implode(' — ', array_filter([$trip['mission'], $trip['mission_note']])),
+                app_label(MILEAGE_MODE_LABELS[$trip['mode']]),
+                app_label(MILEAGE_DIRECTION_LABELS[$trip['direction']]),
+                trim(($trip['departure']['postcode'] ?? '') . ' ' . ($trip['departure']['name'] ?? '')),
+                $trip['arrival'],
+                // Both for the whole trip, so that they compare.
+                $decimal($trip['computed'] === null ? null : app_mileage_counted_distance($trip['mode'], $trip['direction'], $trip['computed']), 1),
+                $decimal($trip['distance'], 1),
+                $trip['reason'],
+                $vehicle['label'] ?? '',
+                $vehicle['power'] ?? '',
+                $decimal($trip['amount'], 2),
+            ]];
+        }
+    }
+    usort($rows, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+    return array_column($rows, 1);
+}
+
 // Frozen copy without one of its trips: the amount goes down, the waiver stays (FR-049). Null when
 // the trip cannot be set aside.
 function app_mileage_exclude_trip(array $snapshot, string $eventId, array $exclusion): ?array

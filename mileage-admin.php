@@ -340,6 +340,16 @@ app_header('Frais kilométriques', $user);
             </table>
           </div>
           <?php endif; ?>
+          <?php if (in_array('accepted', array_column($yearDeclarations, 'status'), true)): ?>
+          <form method="post" action="mileage-admin-action.php">
+            <?php $hidden('export'); ?>
+            <p class="field-help"><?= app_escape(__('mileage_export_aide', ['year' => $year])) ?></p>
+            <div class="form-actions">
+              <button class="secondary-button compact-button" type="submit" name="kind" value="trips"><?= app_escape(__('mileage_export_trajets')) ?></button>
+              <button class="secondary-button compact-button" type="submit" name="kind" value="accounting"><?= app_escape(__('mileage_export_comptable')) ?></button>
+            </div>
+          </form>
+          <?php endif; ?>
         </section>
         <?php endif; ?>
 

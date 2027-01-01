@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 // Changes made from the "Frais kilométriques" page (mileage-admin.php): eligibility of the dates,
-// scales, settings and opening of the declarations; control of the submitted ones.
+// scales, settings and opening of the declarations; control of the submitted ones and CSV exports
+// of the accepted ones.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_roles(LOGISTICS_ROLES);
 
@@ -15,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 app_verify_csrf();
 $action = $_POST['action'] ?? '';
 $year = filter_var($_POST['year'] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($action, ['set_eligibility', 'save_scale', 'copy_scale', 'save_settings', 'save_opening', 'accept', 'return', 'exclude_trip', 'set_accounted'], true) || !app_mileage_is_year($year)) {
+if (!in_array($action, ['set_eligibility', 'save_scale', 'copy_scale', 'save_settings', 'save_opening', 'accept', 'return', 'exclude_trip', 'set_accounted', 'export'], true) || !app_mileage_is_year($year)) {
     http_response_code(400);
     exit(__('demande_invalide_phrase'));
 }
@@ -120,6 +121,26 @@ if (in_array($action, ['accept', 'return', 'exclude_trip', 'set_accounted'], tru
         default => __('mileage_comptabilise_message'),
     });
     app_redirect($url);
+}
+
+if ($action === 'export') {
+    $kind = $_POST['kind'] ?? '';
+    if (!in_array($kind, ['trips', 'accounting'], true)) {
+        http_response_code(400);
+        exit(__('demande_invalide_phrase'));
+    }
+    $rows = app_mileage_export_rows(array_filter(app_mileage_read()['declarations'], static fn (array $declaration): bool => $declaration['year'] === $year), $kind);
+    if ($rows === []) {
+        $fail(__('mileage_export_vide', ['year' => $year]), $tabUrl('declarations'));
+    }
+    $amount = __('montant') . ' (€)';
+    app_send_csv(
+        ($kind === 'trips' ? 'frais-km-trajets-' : 'frais-km-comptabilite-') . $year . '.csv',
+        $kind === 'trips'
+            ? [__('membre'), __('date'), __('lieu'), __('mileage_mission'), __('mileage_mode'), __('mileage_sens'), __('mileage_export_depart'), __('mileage_export_arrivee'), __('mileage_export_km_calcules'), __('mileage_export_km_retenus'), __('mileage_justification'), __('mileage_vehicule'), __('mileage_puissance_fiscale'), $amount]
+            : [__('membre'), __('mileage_export_annee'), __('mileage_renonciation_du'), $amount, __('mileage_comptabilise_le')],
+        $rows
+    );
 }
 
 if ($action === 'set_eligibility') {
