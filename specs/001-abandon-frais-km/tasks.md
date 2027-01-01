@@ -109,11 +109,11 @@
 ## Phase 8: Polish
 
 - [x] T032 Traiter la suppression d'un compte dans `user.php`, selon `data-model.md` « Suppression et conservation »
-- [ ] T033 [P] Compléter les droits (ceux de l'administration sont faits) dans `lib/rights-matrix.php` (FR-024)
-- [ ] T034 [P] Mise en page dans `styles.css` et `mobile.css`, à 390 px de large (FR-023)
-- [ ] T035 Compléter `lang/fr.php`, `lang/en.php`, `lang/br.php` et `lang/es.php` ; `tools/i18n-check.php` sans manque
-- [ ] T036 [P] Décrire la fonctionnalité et la phase pilote dans `README.md`
-- [ ] T037 Dérouler tout `specs/001-abandon-frais-km/quickstart.md` sur une copie aux données fictives
+- [x] T033 [P] Compléter les droits (ceux de l'administration sont faits) dans `lib/rights-matrix.php` (FR-024)
+- [x] T034 [P] Mise en page dans `styles.css` et `mobile.css`, à 390 px de large (FR-023)
+- [x] T035 Compléter `lang/fr.php`, `lang/en.php`, `lang/br.php` et `lang/es.php` ; `tools/i18n-check.php` sans manque
+- [x] T036 [P] Décrire la fonctionnalité et la phase pilote dans `README.md`
+- [x] T037 Dérouler tout `specs/001-abandon-frais-km/quickstart.md` sur une copie aux données fictives
 
 ---
 

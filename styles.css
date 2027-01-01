@@ -1570,6 +1570,8 @@ a.settings-row-title:hover { color: var(--sea); }
 .mileage-year { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; font-weight: 700; }
 .mileage-gap { display: block; margin-top: 4px; color: var(--red-dark); font-size: 11px; }
 .mileage-eligible { display: inline-flex; align-items: center; gap: 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
+.log-filters :is(input, select)[id^="mileage-"] { width: 100%; min-height: 40px; padding: 7px 10px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 3px; font: 13px var(--sans); }
+.log-filters :is(input, select)[id^="mileage-"]:focus { outline: 2px solid var(--sea); outline-offset: 1px; }
 .mileage-scale td { white-space: nowrap; }
 .form-stack .mileage-scale input:not([type="checkbox"]):not([type="hidden"]) { width: 84px; min-width: 0; padding: 7px 8px; }
 /* Vehicles and town ("Mes frais kilométriques"). */

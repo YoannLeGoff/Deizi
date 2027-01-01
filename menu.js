@@ -9,6 +9,16 @@ const deiziTexts = (() => {
 })();
 window.t = (text, values = {}) => (deiziTexts[text] || text).replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match));
 
+// On a phone, the tabs scroll sideways: the open one is brought into view.
+for (const tab of document.querySelectorAll('.detail-tabs [aria-current="page"]')) {
+  const tabs = tab.closest(".detail-tabs");
+  const box = tabs.getBoundingClientRect();
+  const current = tab.getBoundingClientRect();
+  if (current.left < box.left || current.right > box.right) {
+    tabs.scrollLeft += current.left - box.left - (box.width - current.width) / 2;
+  }
+}
+
 const accountMenu = document.querySelector(".account-menu");
 
 if (accountMenu) {
