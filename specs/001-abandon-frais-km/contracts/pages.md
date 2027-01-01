@@ -17,6 +17,7 @@
 | `mileage-admin-action.php` | contrôleur | `set_eligibility`, `accept`, `return`, `exclude_trip`, `save_scale`, `copy_scale`, `save_settings`, `set_accounted`, `export` |
 | `account.php`, actions `mileage_profile` et `mileage_export` | déclarant lui-même ; ancien déclarant : copie et suppression seulement | Véhicules, ville, copie de ses données |
 | `event-action.php`, champ `mileage` | personne pouvant modifier la date | Éligibilité depuis la date |
+| `attendance-log.php`, entrées « Frais kilométriques » | contrôleur ; masquées aux organisateurs | Journal d'audit ; les changements d'éligibilité restent visibles avec ceux de la date |
 
 ## Réponses d'erreur
 

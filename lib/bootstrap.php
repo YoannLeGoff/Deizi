@@ -962,7 +962,7 @@ function app_data_path(string $filename): string
 {
     // Texts corrected in Configuration > Langues: one file per language.
     $isTranslations = preg_match('/^translations-[a-z]{2,3}(-[a-z0-9]{2,8})?\.json$/', $filename) === 1;
-    if (!$isTranslations && !in_array($filename, ['events.json', 'users.json', 'login_attempts.json', 'attendance_log.jsonl', 'settings.json', 'sections.json', 'calendar.json', 'seen.json', 'logistics.json', 'remember.json', 'push.json', 'announcements.json'], true)) {
+    if (!$isTranslations && !in_array($filename, ['events.json', 'users.json', 'login_attempts.json', 'attendance_log.jsonl', 'settings.json', 'sections.json', 'calendar.json', 'seen.json', 'logistics.json', 'remember.json', 'push.json', 'announcements.json', 'mileage.json'], true)) {
         throw new InvalidArgumentException('Nom de fichier de données non autorisé.');
     }
 
@@ -1045,6 +1045,7 @@ const ATTENDANCE_LOG_SOURCES = [
     'event' => 'Gestion des dates',
     'account' => 'Profil (identifiant, pseudo, nom, titre, photo)',
     'login' => 'Connexions',
+    'mileage' => 'Frais kilométriques',
 ];
 // Changes of login made by members ("Mon compte") are recorded in the same journal ("kind": "account").
 const ACCOUNT_LOG_ACTIONS = [
@@ -1089,6 +1090,7 @@ const EVENT_LOG_FIELDS = [
     'admin_note' => 'Note admin',
     'roadmap' => 'Feuille de route',
     'roadmap_disabled' => 'Feuille de route non disponible',
+    'mileage' => 'Frais kilométriques',
 ];
 const EVENT_LOG_TEXT_FIELDS = ['comment', 'admin_note', 'roadmap', 'coordinates'];
 
@@ -1106,6 +1108,7 @@ function app_event_log_value(array $event, string $field): string
             app_section_display_items(is_array($value) ? array_filter($value, 'is_string') : [])
         )),
         'end_time' => app_event_end_time($event),
+        'mileage' => app_in_english(MILEAGE_ELIGIBILITY[app_event_mileage($event)]),
         'roadmap' => hash('sha256', json_encode(app_event_roadmap($event), JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR)),
         default => is_string($value) ? trim($value) : '',
     };
@@ -1337,10 +1340,23 @@ function app_attendance_log_read(bool $withEventChanges = false): array
                 $entry['event_id'] = '';
                 $entries[] = $entry;
             } elseif (
+                $withEventChanges
+                && is_array($entry)
+                && app_is_mileage_log_entry($entry)
+                && is_string($entry['at'] ?? null)
+                && is_int($entry['year'] ?? null)
+                && is_string($entry['member_id'] ?? null)
+                && is_string($entry['by_id'] ?? null)
+                && isset(MILEAGE_LOG_ACTIONS[$entry['action'] ?? ''])
+            ) {
+                $entry['event_id'] = '';
+                $entries[] = $entry;
+            } elseif (
                 is_array($entry)
                 && !app_is_event_log_entry($entry)
                 && !app_is_account_log_entry($entry)
                 && !app_is_login_log_entry($entry)
+                && !app_is_mileage_log_entry($entry)
                 && is_string($entry['at'] ?? null)
                 && is_string($entry['event_id'] ?? null)
                 && is_string($entry['member_id'] ?? null)
@@ -1496,7 +1512,7 @@ function app_render_attendance_log_table(array $entries, bool $withEvent, array 
                 ?>
                 <tr>
                   <td class="log-time"><?= app_escape(app_format_log_time($entry['at'])) ?></td>
-                  <?php if ($withEvent && (app_is_account_log_entry($entry) || app_is_login_log_entry($entry))): ?>
+                  <?php if ($withEvent && (app_is_account_log_entry($entry) || app_is_login_log_entry($entry) || app_is_mileage_log_entry($entry))): ?>
                   <td><span class="log-sub">—</span></td>
                   <?php elseif ($withEvent): ?>
                   <td>
@@ -1512,6 +1528,12 @@ function app_render_attendance_log_table(array $entries, bool $withEvent, array 
                   <td><?= app_escape((string) ($entry['member'] ?? '')) ?></td>
                   <td class="log-change log-event-change">
                     <span class="log-action log-action-<?= app_escape($entry['action']) ?>"><?= app_escape(app_label(LOGIN_LOG_ACTIONS[$entry['action']])) ?></span>
+                  </td>
+                  <?php elseif (app_is_mileage_log_entry($entry)): ?>
+                  <td><?= ($entry['member'] ?? '') !== '' ? app_escape((string) $entry['member']) : '<span class="log-sub">—</span>' ?></td>
+                  <td class="log-change log-event-change">
+                    <span class="log-action log-action-update"><?= app_escape(app_label(MILEAGE_LOG_ACTIONS[$entry['action']])) ?></span>
+                    <span class="log-sub"><?= $entry['year'] ?></span>
                   </td>
                   <?php elseif (app_is_account_log_entry($entry)): ?>
                   <td><?= app_escape((string) ($entry['member'] ?? '')) ?></td>
@@ -2219,4 +2241,5 @@ require __DIR__ . '/push.php';
 require __DIR__ . '/announcements.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/logistics.php';
+require __DIR__ . '/mileage.php';
 require __DIR__ . '/mobile.php';

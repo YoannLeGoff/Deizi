@@ -19,15 +19,13 @@
 
 ## Phase 2: Foundational
 
-**⚠️ T007 à T009 modifient des fichiers qui portent du travail non commité : commiter celui-ci d'abord.**
-
 - [x] T003 Calculer dans `lib/mileage.php` les kilomètres comptés, le montant annuel par véhicule et sa répartition par trajet (FR-010, FR-037 ; research §5), à partir de `data-model.md` `Trajet.mode`, `Trajet.direction` et `scales.electric_percent`
 - [x] T004 Lire et contrôler dans `lib/mileage.php` les cases d'un barème : taux saisi, tableau complet, saut anormal entre tranches (FR-042), selon `data-model.md` `scales.car`, `scales.motorcycle` et `scales.moped`
 - [x] T005 Classer dans `lib/mileage.php` les dates d'une année en « À déclarer » et « À compléter », avec toutes les raisons (FR-002, FR-030 ; research §6), selon `data-model.md` `Date de l'agenda.mileage`
 - [x] T006 Couvrir T003 à T005 dans `tools/mileage-check.php`, avec le tableau du quickstart et les scénarios US1-1, 6, 8, 12 et 14
-- [ ] T007 Autoriser `mileage.json` dans `app_data_path()` et charger `lib/mileage.php` dans `lib/bootstrap.php`
-- [ ] T008 Lire et normaliser `data/mileage.json` dans `lib/mileage.php` : une donnée absente, ancienne ou invalide reste lisible ; champs `data-model.md` `declarations.status`, `declarations.revision`, `declarations.year`, `scales.status` et `settings`
-- [ ] T009 Ajouter le type d'entrée « frais kilométriques » au journal d'audit dans `lib/bootstrap.php` et l'afficher dans `attendance-log.php` (FR-017), sans ville ni montant détaillé
+- [x] T007 Autoriser `mileage.json` dans `app_data_path()` et charger `lib/mileage.php` dans `lib/bootstrap.php`
+- [x] T008 Lire et normaliser `data/mileage.json` dans `lib/mileage.php` : une donnée absente, ancienne ou invalide reste lisible ; champs `data-model.md` `declarations.status`, `declarations.revision`, `declarations.year`, `scales.status` et `settings`
+- [x] T009 Ajouter le type d'entrée « frais kilométriques » au journal d'audit dans `lib/bootstrap.php` et l'afficher dans `attendance-log.php` (FR-017), sans ville ni montant détaillé, et sans le montrer aux organisateurs (FR-016)
 
 **Checkpoint**: règles vérifiées, données lisibles, journal prêt.
 

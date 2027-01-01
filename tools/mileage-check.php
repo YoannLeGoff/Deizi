@@ -10,7 +10,6 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require dirname(__DIR__) . '/lib/bootstrap.php';
-require_once dirname(__DIR__) . '/lib/mileage.php';
 
 $checks = 0;
 $failures = 0;
@@ -109,6 +108,41 @@ $member = ['sections' => [$leaf]] + $user;
 foreach (['none' => [], 'undecided' => ['u1' => 'undecided']] as $label => $attendance) {
     $check("concerned, $label", ['response'], app_mileage_event_gaps($member, ['attendance' => $attendance, 'sections' => [$leaf]] + $event, 2026, $today));
 }
+
+// Stored data: missing, older or damaged data stays readable.
+$empty = app_mileage_normalize([]);
+$check('no file', [[], [], [], [], 6, true, false], [$empty['profiles'], $empty['scales'], $empty['declarations'], $empty['distances'], $empty['settings']['retention_years'], $empty['settings']['signed_copy'], app_mileage_is_open($empty)]);
+$check('default deadline', '2027-12-31', app_mileage_deadline($empty, 2027));
+$check('damaged file', $empty, app_mileage_normalize(['profiles' => 'x', 'scales' => ['abc' => []], 'declarations' => [1, ['id' => 'd0']], 'settings' => 3, 'distances' => [['distance' => -1]]]));
+
+$published = $scale + ['status' => 'active', 'source' => 'Service Public', 'published_on' => '2026-04-09', 'applies_to' => '2025'];
+// Through JSON, as in the file: the years and rows come back as array keys.
+$stored = json_decode(json_encode(['scales' => ['2026' => $published, '2027' => ['source' => ''] + $published, '2028' => ['car' => $incomplete] + $published]]), true);
+$data = app_mileage_normalize($stored);
+$check('scale states', ['active', 'draft', 'draft'], array_column($data['scales'], 'status'));
+$check('amount from the stored scale', 370100, app_mileage_vehicle_amount(app_mileage_active_scale($data, 2026), $sixCv, 60000));
+$check('draft scale not used', null, app_mileage_vehicle_amount(app_mileage_active_scale($data, 2027), $sixCv, 60000));
+
+$declaration = ['id' => 'd1', 'user_id' => 'u1', 'year' => 2026, 'status' => 'draft', 'trips' => ['e1' => ['mode' => 'plane', 'computed' => 547], 'e2' => 'x']];
+$data = app_mileage_normalize(['declarations' => [$declaration, ['id' => 'd2', 'status' => 'accepted'] + $declaration, ['id' => 'd3', 'user_id' => 'u2', 'status' => '?'] + $declaration]]);
+$check('one declaration per year, unknown status locked', ['d1' => 'draft', 'd3' => 'submitted'], array_column($data['declarations'], 'status', 'id'));
+$check('trip defaults', [['e1'], null, 'round', 547], [array_keys($data['declarations']['d1']['trips']), $data['declarations']['d1']['trips']['e1']['mode'], $data['declarations']['d1']['trips']['e1']['direction'], $data['declarations']['d1']['trips']['e1']['computed']]);
+
+$profile = ['city' => ['name' => 'Pontivy', 'postcode' => '56300', 'coordinates' => '999,0'], 'vehicles' => [['id' => 'v1', 'type' => 'car', 'power' => 120], ['id' => 'v2', 'type' => 'boat'], ['id' => 'v3', 'type' => 'car', 'power' => 6]]];
+$data = app_mileage_normalize(['profiles' => ['u1' => $profile]])['profiles']['u1'];
+$check('profile', ['', ['v1' => null, 'v3' => 6]], [$data['city']['coordinates'], array_column($data['vehicles'], 'power', 'id')]);
+
+$opening = ['eligible' => true, 'decision_on' => '2026-12-01', 'decision_reference' => 'CA', 'confirmed_by' => 'u1', 'confirmed_at' => '2027-01-01T10:00:00+01:00'];
+$check('open', true, app_mileage_is_open(app_mileage_normalize(['settings' => ['opening' => $opening]])));
+foreach (array_keys($opening) as $missing) {
+    $check("closed without $missing", false, app_mileage_is_open(app_mileage_normalize(['settings' => ['opening' => array_diff_key($opening, [$missing => true])]])));
+}
+$check('retention is never shortened', [6, 10], array_map(static fn (int $years): int => app_mileage_normalize(['settings' => ['retention_years' => $years]])['settings']['retention_years'], [2, 10]));
+
+// Audit journal.
+$change = app_event_log_entry($event, ['mileage' => 'not_eligible'] + $event, ['id' => 'u1', 'username' => 'a']);
+$check('eligibility in the journal', [['field' => 'mileage', 'from' => 'Eligible', 'to' => 'Not eligible']], $change['changes']);
+$check('eligibility is not a change for members', false, isset(EVENT_CHANGE_FIELDS['mileage']));
 
 echo $checks, ' checks, ', $failures, " failed\n";
 exit($failures > 0 ? 1 : 0);

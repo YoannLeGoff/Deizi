@@ -15,7 +15,7 @@ $accounts = array_values(array_filter(
 ));
 $activeCount = count(array_filter($accounts, static fn (array $account): bool => ($account['active'] ?? false) === true));
 $managerCount = count(array_filter($accounts, static fn (array $account): bool => ($account['role'] ?? '') === 'manager'));
-$logCount = count(app_attendance_log_read(true));
+$logCount = count(app_audit_log_for($admin));
 $adminHasCalendarLink = app_is_calendar_token($admin['calendar_token'] ?? null);
 $settings = app_settings();
 $calendarSettings = app_calendar_settings();

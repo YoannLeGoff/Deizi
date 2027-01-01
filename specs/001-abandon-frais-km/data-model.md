@@ -35,7 +35,7 @@ Chaque case contient `rate` (millièmes d'euro par km) et `fixed` (centimes, 0 h
 | Champ | Règle |
 |---|---|
 | `id`, `user_id`, `year` | couple membre et année unique |
-| `status` | `draft`, `submitted`, `returned`, `accepted` |
+| `status` | `draft`, `submitted`, `returned`, `accepted` ; une valeur inconnue est lue comme `submitted`, donc non modifiable par le membre |
 | `revision` | augmente à chaque écriture ; une action sur une version dépassée est refusée |
 | `trips` | trajets, clé : identifiant de la date |
 | `waiver` | texte, nom, attestations, date et heure de la dernière renonciation |
