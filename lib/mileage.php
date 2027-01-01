@@ -728,13 +728,17 @@ function app_mileage_member_data(array $raw, string $userId): ?array
     return $profile === null && $declarations === [] ? null : ['profile' => $profile, 'declarations' => $declarations];
 }
 
-// $raw without the vehicles, town and drafts of a member; declarations already submitted stay.
-function app_mileage_erase_member(array $raw, string $userId): array
+// Declarations erased with the account of a member; the accepted ones are kept as the law requires.
+const MILEAGE_ERASED_WITH_ACCOUNT = ['draft', 'submitted', 'returned'];
+
+// $raw without the vehicles and town of a member, nor their declarations in one of $statuses: by
+// default the drafts, those already submitted stay.
+function app_mileage_erase_member(array $raw, string $userId, array $statuses = ['draft']): array
 {
     unset($raw['profiles'][$userId]);
     if (is_array($raw['declarations'] ?? null)) {
         $raw['declarations'] = array_values(array_filter($raw['declarations'], static fn (mixed $declaration): bool => !is_array($declaration)
-            || ($declaration['user_id'] ?? null) !== $userId || ($declaration['status'] ?? null) !== 'draft'));
+            || ($declaration['user_id'] ?? null) !== $userId || !in_array($declaration['status'] ?? null, $statuses, true)));
     }
     return $raw;
 }

@@ -61,8 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     // Deletion of an account: administrators only, once the account has been deactivated, never
     // their own. The account goes with its personal data (responses to the dates and polls, photo,
-    // "Rester connecté", notifications, dates already seen); the audit journal keeps its history
-    // under its login, and its announcements stay, signed "compte supprimé".
+    // "Rester connecté", notifications, dates already seen, town, vehicles and declarations of
+    // mileage expenses not accepted); the accepted declarations are kept until their term, the
+    // audit journal keeps its history under its login, and its announcements stay, signed "compte supprimé".
     if ($action === 'delete') {
         $error = null;
         $deleted = null;
@@ -123,6 +124,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($announcement);
                 return $announcements;
             });
+            if (app_mileage_member_data(read_json_file(app_data_path('mileage.json')), $postedId) !== null) {
+                update_json_file(app_data_path('mileage.json'), static fn (array $raw): array => app_mileage_erase_member($raw, $postedId, MILEAGE_ERASED_WITH_ACCOUNT));
+            }
             app_remember_forget_user($postedId);
             app_push_unsubscribe(null, $postedId);
             app_delete_photo(app_user_photo($deleted));
@@ -721,6 +725,11 @@ endif; ?>
         <section class="management-panel account-delete" aria-labelledby="account-delete-title">
           <h2 class="detail-heading" id="account-delete-title"><?= app_escape(__('supprimer_compte')) ?></h2>
           <p class="muted-copy"><?= app_escape(__('supprimer_compte_aide')) ?></p>
+          <?php $mileageStored = app_mileage_member_data(read_json_file(app_data_path('mileage.json')), (string) $account['id']); ?>
+          <?php if ($mileageStored !== null): ?>
+          <?php $mileageStatuses = array_column($mileageStored['declarations'], 'status'); ?>
+          <p><?= app_escape(__('mileage_suppression_compte', ['erased' => count(array_intersect($mileageStatuses, MILEAGE_ERASED_WITH_ACCOUNT)), 'kept' => count(array_keys($mileageStatuses, 'accepted', true))])) ?></p>
+          <?php endif; ?>
           <form method="post" action="user.php" onsubmit="return confirm(<?= app_escape(json_encode(__('supprimer_definitivement_compte_name', ['name' => app_user_display_name($account)]), JSON_UNESCAPED_UNICODE)) ?>);">
             <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
             <input type="hidden" name="action" value="delete">

@@ -180,6 +180,9 @@ $check('copy of their own data only', 2, count(app_mileage_member_data($raw, 'u1
 $check('no data', null, app_mileage_member_data($raw, 'u3'));
 $erased = app_mileage_erase_member($raw, 'u1');
 $check('drafts erased, the rest kept', [['u2'], ['accepted', 'draft']], [array_keys($erased['profiles']), array_column($erased['declarations'], 'status')]);
+$statuses = array_map(static fn (string $status): array => ['id' => $status, 'status' => $status] + $declaration, ['draft', 'submitted', 'returned', 'accepted']);
+$erased = app_mileage_erase_member(['profiles' => ['u1' => []], 'declarations' => [...$statuses, ['user_id' => 'u2'] + $declaration]], 'u1', MILEAGE_ERASED_WITH_ACCOUNT);
+$check('account deleted: accepted ones kept', [[], ['accepted', 'd1']], [$erased['profiles'], array_column($erased['declarations'], 'id')]);
 
 // Distances.
 [$pontivy, $vannes, $madrid] = [[48.0663, -2.9697], [47.6559, -2.7599], [40.4168, -3.7038]];
