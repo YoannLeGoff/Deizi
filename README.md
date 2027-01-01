@@ -188,6 +188,8 @@ La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administr
 - **Barèmes** : tableaux officiels des voitures, motos et cyclomoteurs. Un barème en préparation ne sert à aucun calcul ; celui d'une année précédente peut être copié.
 - **Réglages** : siège, date limite, missions et information des membres ; l'administrateur y confirme en plus les conditions d'ouverture, la durée de conservation (6 ans au moins) et l'exigence d'un exemplaire signé.
 
+Une fois ces conditions réunies, chaque logisticien ou administrateur (hors compte « Mineur ») renseigne dans **Mon compte** sa ville et ses véhicules. La commune est vérifiée par le serveur auprès de `geo.api.gouv.fr`, qui ne reçoit que le code postal ; si le service ne répond pas, la ville saisie est gardée sans position. Chacun peut télécharger ses données ou supprimer ville, véhicules et brouillons, même après un changement de rôle.
+
 Les données sont dans `data/mileage.json` et les règles dans `lib/mileage.php`, vérifiées par `php tools/mileage-check.php`.
 
 ## Nettoyage des données

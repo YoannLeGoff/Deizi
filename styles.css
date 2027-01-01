@@ -1573,3 +1573,7 @@ a.settings-row-title:hover { color: var(--sea); }
 .mileage-state-undecided { color: var(--red-dark); font-weight: 700; }
 .mileage-scale td { white-space: nowrap; }
 .form-stack .mileage-scale input:not([type="checkbox"]):not([type="hidden"]) { width: 84px; min-width: 0; padding: 7px 8px; }
+/* Vehicles and town ("Mon compte"). */
+.mileage-privacy { max-width: 640px; margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
+.mileage-privacy > summary { color: var(--sea); font-weight: 700; cursor: pointer; }
+.account-self fieldset.form-stack { padding-bottom: 16px; }

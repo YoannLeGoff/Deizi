@@ -161,6 +161,26 @@ $data = app_mileage_normalize(['declarations' => [$declaration, ['id' => 'd2', '
 $check('declarations using a date', [1, 0], [app_mileage_declarations_using($data, ['e1']), app_mileage_declarations_using($data, ['e9'])]);
 $check('eligibility set and removed', ['not_eligible', false], [app_mileage_set_eligibility(['mileage' => 'eligible'], 'not_eligible')['mileage'], isset(app_mileage_set_eligibility(['mileage' => 'eligible'], 'undecided')['mileage'])]);
 
+// Vehicles and town ("Mon compte").
+$answer = [['nom' => 'Saint-Thuriau', 'code' => '56237', 'centre' => ['coordinates' => [-2.9438, 48.02]]], ['nom' => 'Malguénac', 'code' => '56125'], ['code' => '1'], 'x'];
+$communes = app_mileage_parse_communes($answer, '56300');
+$check('towns, latitude first', [['Saint-Thuriau', '48.020000,-2.943800'], ['Malguénac', '']], array_map(static fn (array $city): array => [$city['name'], $city['coordinates']], $communes));
+foreach (['st thuriau' => '56237', 'MALGUENAC' => '56125', 'Pontivy' => null] as $name => $insee) {
+    $check("town $name", $insee, app_mileage_find_commune($communes, $name)['insee'] ?? null);
+}
+$row = ['id' => 'v1', 'label' => 'Clio', 'type' => 'car', 'power' => '5'];
+[$vehicles, $error] = app_mileage_parse_vehicles([$row, ['id' => '', 'label' => '', 'type' => 'car', 'power' => ''], ['id' => 'foreign', 'label' => 'Solex', 'type' => 'moped', 'power' => '3']], ['v1']);
+$check('vehicles', [null, 2, 'v1', 5, false, false], [$error, count($vehicles), $vehicles[0]['id'], $vehicles[0]['power'], isset($vehicles[1]['power']), $vehicles[1]['id'] === 'foreign']);
+$check('vehicle deleted', [[], null], app_mileage_parse_vehicles([['delete' => '1'] + $row], ['v1']));
+foreach (['power' => ['power' => '0'], 'label' => ['label' => ' ']] as $expected => $change) {
+    $check("vehicle without $expected", $expected, app_mileage_parse_vehicles([$change + $row], ['v1'])[1]);
+}
+$raw = ['profiles' => ['u1' => [], 'u2' => []], 'declarations' => [$declaration, ['status' => 'accepted', 'id' => 'd2', 'year' => 2025] + $declaration, ['user_id' => 'u2'] + $declaration]];
+$check('copy of their own data only', 2, count(app_mileage_member_data($raw, 'u1')['declarations']));
+$check('no data', null, app_mileage_member_data($raw, 'u3'));
+$erased = app_mileage_erase_member($raw, 'u1');
+$check('drafts erased, the rest kept', [['u2'], ['accepted', 'draft']], [array_keys($erased['profiles']), array_column($erased['declarations'], 'status')]);
+
 // Dates without a location (data-cleanse.php).
 $check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
     ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],

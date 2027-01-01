@@ -54,11 +54,11 @@
 
 **Independent Test**: enregistrer un véhicule et la bonne commune parmi les six du code postal 56300 ; vérifier que rien n'apparaît pour un artiste.
 
-- [ ] T016 [US2] Rechercher les communes d'un code postal dans `lib/mileage.php`, selon `contracts/services-externes.md`
-- [ ] T017 [US2] Créer `mileage-city.php` : réponse JSON, accès déclarant
-- [ ] T018 [US2] Bloc véhicules et ville dans `account.php`, action `mileage_profile`, avec information RGPD (FR-009, FR-055), selon `data-model.md` `profiles.city`, `vehicles.label`, `vehicles.type`, `vehicles.power` et `vehicles.electric`
-- [ ] T019 [US2] Créer `mileage.js` : choix de la commune, avec saisie libre si le service ne répond pas
-- [ ] T020 [US2] Copie et suppression de ses données dans `account.php`, action `mileage_export`, y compris pour un ancien déclarant (FR-054, FR-056)
+- [x] T016 [US2] Rechercher les communes d'un code postal dans `lib/mileage.php`, selon `contracts/services-externes.md`
+- [x] T017 [US2] Créer `mileage-city.php` : réponse JSON, accès déclarant
+- [x] T018 [US2] Bloc véhicules et ville dans `account.php`, action `mileage_profile`, avec information RGPD (FR-009, FR-055), selon `data-model.md` `profiles.city`, `vehicles.label`, `vehicles.type`, `vehicles.power` et `vehicles.electric`
+- [x] T019 [US2] Créer `mileage.js` : choix de la commune, avec saisie libre si le service ne répond pas
+- [x] T020 [US2] Copie et suppression de ses données dans `account.php`, action `mileage_export`, y compris pour un ancien déclarant (FR-054, FR-056)
 
 **Checkpoint**: profil prêt pour les déclarations.
 

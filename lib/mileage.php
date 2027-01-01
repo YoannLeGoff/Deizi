@@ -570,3 +570,138 @@ function app_mileage_set_eligibility(array $event, string $eligibility): array
     unset($event['mileage']);
     return $eligibility === 'undecided' ? $event : $event + ['mileage' => $eligibility];
 }
+
+// --- Vehicles and town of a declarant ("Mon compte") ---
+
+const MILEAGE_VEHICLE_TYPES = ['car' => 'Voiture', 'motorcycle' => 'Moto', 'moped' => 'Cyclomoteur'];
+const MILEAGE_VEHICLES_MAX = 10;
+const MILEAGE_COMMUNES_URL = 'https://geo.api.gouv.fr/communes';
+// External services (contracts/services-externes.md): seconds and bytes at most per answer.
+const MILEAGE_HTTP_TIMEOUT = 5;
+const MILEAGE_HTTP_MAX_BYTES = 2_000_000;
+
+// JSON answer of a public service, or null when it is unavailable. Only the query is sent: nothing
+// about the member, no redirection followed.
+function app_mileage_http_json(string $url): ?array
+{
+    $body = '';
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => MILEAGE_HTTP_TIMEOUT,
+        CURLOPT_TIMEOUT => MILEAGE_HTTP_TIMEOUT,
+        CURLOPT_HTTPHEADER => ['Accept: application/json'],
+        // A short count stops the transfer.
+        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
+            $body .= $chunk;
+            return strlen($body) > MILEAGE_HTTP_MAX_BYTES ? 0 : strlen($chunk);
+        },
+    ]);
+    $done = curl_exec($handle);
+    $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    $data = $done !== false && $code === 200 ? json_decode($body, true) : null;
+    return is_array($data) ? $data : null;
+}
+
+// Towns of a postcode as stored in a profile; [] when the postcode is unknown, null when the
+// service does not answer. The service is sometimes slow (over 4 s): the last answer is kept in the
+// session, so that saving the town just chosen does not ask again.
+function app_mileage_communes(string $postcode): ?array
+{
+    if (($_SESSION['mileage_communes']['postcode'] ?? null) === $postcode) {
+        return $_SESSION['mileage_communes']['list'];
+    }
+    // The other pages of the member do not wait for the answer.
+    session_write_close();
+    $answer = app_mileage_http_json(MILEAGE_COMMUNES_URL . '?' . http_build_query(['codePostal' => $postcode, 'fields' => 'nom,code,codesPostaux,centre']));
+    session_start();
+    if ($answer === null) {
+        return null;
+    }
+    $communes = app_mileage_parse_communes($answer, $postcode);
+    $_SESSION['mileage_communes'] = ['postcode' => $postcode, 'list' => $communes];
+    return $communes;
+}
+
+function app_mileage_parse_communes(array $answer, string $postcode): array
+{
+    $communes = [];
+    foreach ($answer as $commune) {
+        // The service gives longitude, then latitude.
+        [$lng, $lat] = [$commune['centre']['coordinates'][0] ?? null, $commune['centre']['coordinates'][1] ?? null];
+        $city = app_mileage_normalize_city([
+            'name' => $commune['nom'] ?? null,
+            'postcode' => $postcode,
+            'insee' => $commune['code'] ?? null,
+            'coordinates' => is_numeric($lng) && is_numeric($lat) ? app_format_coordinates([(float) $lat, (float) $lng]) : '',
+        ]);
+        if ($city !== null) {
+            $communes[] = $city;
+        }
+    }
+    return $communes;
+}
+
+// Town called $name, whatever its accents, capitals, hyphens and "St"; null when none matches.
+function app_mileage_find_commune(array $communes, string $name): ?array
+{
+    $key = static fn (string $text): string => preg_replace(['/[^a-z0-9]+/', '/\bst\b/', '/\bste\b/'], [' ', 'saint', 'sainte'], app_ascii(trim($text))) ?? '';
+    foreach ($communes as $commune) {
+        if ($key($commune['name']) === $key($name)) {
+            return $commune;
+        }
+    }
+    return null;
+}
+
+// Reads the vehicles typed in "Mon compte": [vehicles, error]. Untouched new rows are ignored,
+// ticked rows removed; $known are the ids the member already has.
+function app_mileage_parse_vehicles(mixed $rows, array $known): array
+{
+    $vehicles = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        $label = app_clean_line($row['label'] ?? '', 60);
+        $power = is_string($row['power'] ?? null) ? trim($row['power']) : '';
+        if (!is_array($row) || ($row['delete'] ?? '') === '1' || (($row['id'] ?? '') === '' && $label === '' && $power === '')) {
+            continue;
+        }
+        $type = $row['type'] ?? null;
+        if (!is_string($type) || !isset(MILEAGE_VEHICLE_TYPES[$type]) || $label === '') {
+            return [[], 'label'];
+        }
+        $power = $type === 'moped' ? null : filter_var($power, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 99]]);
+        if ($power === false) {
+            return [[], 'power'];
+        }
+        $vehicle = ['id' => in_array($row['id'] ?? null, $known, true) ? $row['id'] : 'v' . bin2hex(random_bytes(4)), 'label' => $label, 'type' => $type];
+        if ($power !== null) {
+            $vehicle['power'] = $power;
+        }
+        $vehicles[] = $vehicle + ['electric' => ($row['electric'] ?? '') === '1'];
+    }
+    return count($vehicles) > MILEAGE_VEHICLES_MAX ? [[], 'count'] : [$vehicles, null];
+}
+
+// Everything stored about a member, as stored (copy of their data); null when there is nothing.
+function app_mileage_member_data(array $raw, string $userId): ?array
+{
+    $profile = $raw['profiles'][$userId] ?? null;
+    $declarations = array_values(array_filter(
+        is_array($raw['declarations'] ?? null) ? $raw['declarations'] : [],
+        static fn (mixed $declaration): bool => is_array($declaration) && ($declaration['user_id'] ?? null) === $userId
+    ));
+    return $profile === null && $declarations === [] ? null : ['profile' => $profile, 'declarations' => $declarations];
+}
+
+// $raw without the vehicles, town and drafts of a member; declarations already submitted stay.
+function app_mileage_erase_member(array $raw, string $userId): array
+{
+    unset($raw['profiles'][$userId]);
+    if (is_array($raw['declarations'] ?? null)) {
+        $raw['declarations'] = array_values(array_filter($raw['declarations'], static fn (mixed $declaration): bool => !is_array($declaration)
+            || ($declaration['user_id'] ?? null) !== $userId || ($declaration['status'] ?? null) !== 'draft'));
+    }
+    return $raw;
+}
