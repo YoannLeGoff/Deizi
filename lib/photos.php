@@ -6,14 +6,13 @@ declare(strict_types=1);
 // versions: a square (the thumbnail) and a portrait (3:4), both cut from the top of the picture,
 // where the face usually is, and centred across. Photos are stored in data/uploads ("photo-….jpg"
 // and "photo-…-portrait.jpg"), named on the account ("photo" in users.json, the square), and
-// served to logged-in members only (photo.php). Artists change their own photo, managers theirs and
-// those of their scope, administrators every photo; every change goes to the audit journal.
+// served to logged-in members only (photo.php). Members change their own photo, managers also those
+// of their scope, administrators every photo; every change goes to the audit journal.
 
 const PHOTO_SIZE = 400;
 const PHOTO_PORTRAIT_WIDTH = 600;
 const PHOTO_PORTRAIT_HEIGHT = 800;
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
-const PHOTO_EDITOR_ROLES = ['musician', 'manager', 'admin'];
 
 function app_photo_path(string $name): ?string
 {
@@ -95,15 +94,11 @@ function app_user_photo(array $user): ?string
     return $path !== null && is_file($path) ? $name : null;
 }
 
-// Whether $actor may change the photo of $target: administrators every photo, managers those of
-// their own and of the artists and managers of their scope, artists their own.
+// Whether $actor may change the photo of $target: everyone their own, managers those of the
+// artists and managers of their scope, administrators every photo.
 function app_can_edit_photo(array $actor, array $target): bool
 {
-    $role = $actor['role'] ?? '';
-    if (!in_array($role, PHOTO_EDITOR_ROLES, true)) {
-        return false;
-    }
-    return $role === 'admin'
+    return ($actor['role'] ?? '') === 'admin'
         || (string) ($actor['id'] ?? '') === (string) ($target['id'] ?? '')
         || app_manager_scope_includes($actor, $target);
 }
@@ -260,7 +255,7 @@ function app_photo_panel(array $target, array $actor, string $return, string $he
               </form>
               <?php endif; ?>
               <?php else: ?>
-              <p class="muted-copy"><?= app_impersonator() !== null ? __('photo_change_agissant_tant_ce_membre') : __('seuls_membre_artiste_manager_managers_sous') ?></p>
+              <p class="muted-copy"><?= __('photo_change_agissant_tant_ce_membre') ?></p>
               <?php endif; ?>
             </div>
           </div>

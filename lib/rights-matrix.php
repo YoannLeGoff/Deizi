@@ -14,7 +14,7 @@ const RIGHTS_MATRIX = [
         ['Voir les réponses par sous-section sur la page d’une date (toutes les sous-sections de la date)', true],
         ['S’abonner au calendrier (iCal)', true],
         ['Consulter le trombinoscope', true],
-        ['Ajouter ou changer sa photo (Mon compte)', [true, true, false, false, true]],
+        ['Ajouter ou changer sa photo (Mon compte)', true],
         ['Changer ou retirer la photo d’un autre membre (noté dans le journal d’audit)', [false, 'Artistes et managers de son périmètre', false, false, true]],
         ['Changer son pseudo, le nom affiché à la place de l’identifiant (Mon compte ; noté dans le journal d’audit)', true],
         ['Changer le pseudo d’un autre membre (noté dans le journal d’audit)', [false, 'Artistes et managers de son périmètre', 'Artistes et managers', 'Artistes et managers', true]],
