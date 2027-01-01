@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Changes made from the "Frais kilométriques" page (mileage-admin.php): eligibility of the dates,
-// scales, settings and opening of the declarations.
+// scales, settings and opening of the declarations; control of the submitted ones.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_roles(LOGISTICS_ROLES);
 
@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 app_verify_csrf();
 $action = $_POST['action'] ?? '';
 $year = filter_var($_POST['year'] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($action, ['set_eligibility', 'save_scale', 'copy_scale', 'save_settings', 'save_opening'], true) || !app_mileage_is_year($year)) {
+if (!in_array($action, ['set_eligibility', 'save_scale', 'copy_scale', 'save_settings', 'save_opening', 'accept', 'return', 'exclude_trip', 'set_accounted'], true) || !app_mileage_is_year($year)) {
     http_response_code(400);
     exit(__('demande_invalide_phrase'));
 }
@@ -32,6 +32,95 @@ $fail = static function (string $message, string $url): never {
     app_redirect($url);
 };
 $revision = filter_var($_POST['revision'] ?? null, FILTER_VALIDATE_INT);
+
+if (in_array($action, ['accept', 'return', 'exclude_trip', 'set_accounted'], true)) {
+    $id = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+    $declaration = app_mileage_read()['declarations'][$id] ?? null;
+    if ($declaration === null || $declaration['year'] !== $year) {
+        http_response_code(404);
+        exit(__('demande_invalide_phrase'));
+    }
+    if (!app_mileage_can_review($user, $declaration, $impersonator)) {
+        http_response_code(403);
+        exit(__('mileage_controle_soi_meme'));
+    }
+    $url = $tabUrl('declarations') . '&id=' . rawurlencode($id);
+    $reason = app_clean_line($_POST['reason'] ?? '', 500);
+    $eventId = is_string($_POST['event_id'] ?? null) ? $_POST['event_id'] : '';
+    $confirmed = is_array($_POST['confirm'] ?? null) ? $_POST['confirm'] : [];
+    $accountedInput = is_string($_POST['accounted_on'] ?? null) ? trim($_POST['accounted_on']) : '';
+    $accounted = app_parse_date($accountedInput)?->format('Y-m-d');
+    $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+    if (in_array($action, ['return', 'exclude_trip'], true) && $reason === '') {
+        $fail(__('mileage_motif_manquant'), $url);
+    }
+    if ($action === 'set_accounted' && $accountedInput !== '' && ($accounted === null || $accounted > $today->format('Y-m-d'))) {
+        $fail(__('mileage_comptabilise_invalide'), $url);
+    }
+    $member = null;
+    foreach (read_json_file(app_data_path('users.json')) as $candidate) {
+        if (is_array($candidate) && ($candidate['id'] ?? null) === $declaration['user_id']) {
+            $member = $candidate;
+        }
+    }
+    $events = read_json_file(app_data_path('events.json'));
+    $outcome = 'stale';
+    update_json_file($path, static function (array $raw) use ($action, $id, $revision, $user, $member, $events, $today, $now, $reason, $eventId, $confirmed, $accounted, $year, &$outcome): array {
+        $data = app_mileage_normalize($raw);
+        $declaration = $data['declarations'][$id] ?? null;
+        $expected = $action === 'set_accounted' ? 'accepted' : 'submitted';
+        if ($declaration === null || $declaration['revision'] !== $revision || $declaration['status'] !== $expected || $declaration['snapshot'] === null) {
+            return $raw;
+        }
+        $author = ['by_id' => (string) $user['id'], 'by' => (string) $user['username'], 'at' => $now];
+        $changes = [];
+        if ($action === 'accept') {
+            $problem = app_mileage_acceptance_problem($data['settings'], $declaration, app_mileage_review_alerts($data, $declaration, $member, $events, $today), $confirmed);
+            if ($problem !== null) {
+                $outcome = $problem;
+                return $raw;
+            }
+            $changes = ['status' => 'accepted', 'review' => $author + ['reason' => '', 'signed_copy' => in_array('signed_copy', $confirmed, true), 'power_checked' => true]];
+        } elseif ($action === 'return') {
+            $changes = ['status' => 'returned', 'review' => $author + ['reason' => $reason]];
+        } elseif ($action === 'exclude_trip') {
+            $snapshot = app_mileage_exclude_trip($declaration['snapshot'], $eventId, ['reason' => $reason] + $author);
+            if ($snapshot === null) {
+                $outcome = 'not_excluded';
+                return $raw;
+            }
+            $changes = ['snapshot' => $snapshot];
+        } else {
+            $changes = ['accounted_on' => $accounted];
+        }
+        foreach ($raw['declarations'] as $index => $entry) {
+            if (is_array($entry) && ($entry['id'] ?? null) === $id) {
+                $raw['declarations'][$index] = $changes + ['revision' => $declaration['revision'] + 1] + $entry;
+                break;
+            }
+        }
+        $logAction = ['exclude_trip' => 'exclude', 'set_accounted' => 'account'][$action] ?? $action;
+        app_attendance_log_append([app_mileage_log_entry($logAction, $year, $member ?? $declaration['snapshot']['member'], $user)]);
+        $outcome = 'done';
+        return $raw;
+    });
+    if ($outcome !== 'done') {
+        $fail(match ($outcome) {
+            'empty' => __('mileage_acceptation_vide'),
+            'higher' => __('mileage_acceptation_hausse'),
+            'power', 'signed_copy', 'alerts' => __('mileage_acceptation_cases'),
+            'not_excluded' => __('mileage_ecarter_impossible'),
+            default => __('mileage_version_depassee'),
+        }, $url);
+    }
+    app_flash(match ($action) {
+        'accept' => __('mileage_acceptee_message'),
+        'return' => __('mileage_renvoyee_message'),
+        'exclude_trip' => __('mileage_ecarte_message'),
+        default => __('mileage_comptabilise_message'),
+    });
+    app_redirect($url);
+}
 
 if ($action === 'set_eligibility') {
     $filters = [];

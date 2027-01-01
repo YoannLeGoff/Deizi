@@ -253,6 +253,39 @@ $check('role outside the pilot', ['closed'], $problems([], [], null, '2027-01-20
 $check('minor', ['closed'], $problems([], [], null, '2027-01-20', ['minor' => true]));
 $check('vehicle outside the scale', ['trips', 'e2:vehicle_scale', 'e1:vehicle_scale'], $problems([], ['profiles' => ['u1' => ['vehicles' => [['type' => 'motorcycle']]]]]));
 
+// Control of a submitted declaration.
+$submitted = ['status' => 'submitted', 'snapshot' => $snapshot, 'waiver' => ['at' => '2026-12-30T10:00:00+01:00', 'amount' => 7741]] + app_mileage_normalize($stored)['declarations']['d1'];
+$controller = ['id' => 'u2', 'role' => 'logistician'];
+$check('controls someone else', true, app_mileage_can_review($controller, $submitted, null));
+$check('never their own', false, app_mileage_can_review($member, $submitted, null));
+$check('never for someone else', false, app_mileage_can_review($controller, $submitted, ['id' => 'u3']));
+$check('not an organizer', false, app_mileage_can_review(['role' => 'organizer'] + $controller, $submitted, null));
+$alerts = static fn (array $changes = [], ?array $dates = null, array $declaration = [], ?array $who = null): array => app_mileage_review_alerts(app_mileage_normalize(array_replace_recursive($stored, $changes)), $declaration + $submitted, $who ?? $member, $dates ?? $agenda, $today);
+$check('nothing to check', [[], [], 7741], [$alerts()['trips'], $alerts()['general'], $alerts()['current']]);
+$check('date deleted', ['e1' => ['gone']], $alerts([], [$agenda[1]])['trips']);
+$check('date no longer eligible', ['e1' => ['not_offered']], $alerts([], [['mileage' => 'not_eligible'] + $agenda[0], $agenda[1]])['trips']);
+$check('place removed', ['e1' => ['incomplete', 'moved']], $alerts([], [['location' => ''] + $agenda[0], $agenda[1]])['trips']);
+$check('date completed since', ['added'], $alerts([], [$agenda[0], $agenda[1], ['location' => 'Auray', 'coordinates' => ''] + $agenda[2]])['general']);
+$check('signed the next year', ['late'], $alerts([], null, ['waiver' => ['at' => '2027-01-10T10:00:00+01:00']])['general']);
+$check('scale withdrawn', ['no_scale'], $alerts(['scales' => [2026 => ['status' => 'draft']]])['general']);
+$check('scale raised', ['higher'], $alerts(['scales' => [2026 => ['car' => [6 => [['rate' => 700]]]]]])['general']);
+$check('scale lowered', ['lower'], $alerts(['scales' => [2026 => ['car' => [6 => [['rate' => 600]]]]]])['general']);
+$confirm = static fn (array $confirmed, array $changes = [], array $settings = []): ?string => app_mileage_acceptance_problem($settings + $data['settings'], $submitted, $alerts($changes), $confirmed);
+$data = app_mileage_normalize($stored);
+$check('accepted', null, $confirm(['power', 'signed_copy']));
+$check('power not checked', 'power', $confirm(['signed_copy']));
+$check('no signed copy', 'signed_copy', $confirm(['power']));
+$check('signed copy not required', null, $confirm(['power'], [], ['signed_copy' => false]));
+$lower = ['scales' => [2026 => ['car' => [6 => [['rate' => 600]]]]]];
+$check('alerts not seen', ['alerts', null], [$confirm(['power', 'signed_copy'], $lower), $confirm(['power', 'signed_copy', 'alerts'], $lower)]);
+$check('never a higher amount', 'higher', $confirm(['power', 'signed_copy', 'alerts'], ['scales' => [2026 => ['car' => [6 => [['rate' => 700]]]]]]));
+// Without the 109.4 km by car: 7 km × 0.665.
+$reduced = app_mileage_exclude_trip($snapshot, 'e1', ['reason' => 'x']);
+$check('trip set aside', [70, 466, [466, 0]], [$reduced['totals']['distance'], $reduced['totals']['amount'], array_column($reduced['trips'], 'amount')]);
+$check('set aside once', null, app_mileage_exclude_trip($reduced, 'e1', ['reason' => 'x']));
+$check('unknown trip', null, app_mileage_exclude_trip($snapshot, 'e9', ['reason' => 'x']));
+$check('nothing left', 'empty', app_mileage_acceptance_problem($data['settings'], ['snapshot' => app_mileage_exclude_trip($reduced, 'e2', ['reason' => 'x'])] + $submitted, $alerts(), ['power', 'signed_copy']));
+
 // Dates without a location (data-cleanse.php).
 $check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
     ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],

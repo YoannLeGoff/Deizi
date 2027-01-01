@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 // "Frais kilométriques" (logisticians and administrators): what a year needs before expenses can be
-// declared. Tabs (?onglet=): "eligibilite", the dates that count; "baremes", the scale of the year;
+// declared. Tabs (?onglet=): "eligibilite", the dates that count; "declarations", those of the
+// members, to control one by one (&id=); "baremes", the scale of the year;
 // "reglages", headquarters, deadline, missions, and the opening confirmed by an administrator.
 // Changes are made by mileage-admin-action.php.
 require __DIR__ . '/lib/bootstrap.php';
@@ -26,6 +27,16 @@ $hidden = static function (string $action, ?int $revision = null) use ($year): v
 <?php
 };
 $formatDate = static fn (string $date): string => app_parse_date($date)?->format('d/m/Y') ?? '';
+$yearDeclarations = array_filter($data['declarations'], static fn (array $declaration): bool => $declaration['year'] === $year);
+$toReview = count(array_filter($yearDeclarations, static fn (array $declaration): bool => $declaration['status'] === 'submitted'));
+$reviewed = null;
+if ($tab === 'declarations' && isset($_GET['id'])) {
+    $reviewed = is_string($_GET['id']) ? $yearDeclarations[$_GET['id']] ?? null : null;
+    if ($reviewed === null) {
+        http_response_code(404);
+        exit(__('demande_invalide_phrase'));
+    }
+}
 
 app_header('Frais kilométriques', $user);
 ?>
@@ -48,7 +59,7 @@ app_header('Frais kilométriques', $user);
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('mileage_frais')) ?>">
           <?php foreach (MILEAGE_TABS as $name => $label): ?>
-          <a class="detail-tab" href="<?= app_escape($tabUrl($name, $year)) ?>"<?= $tab === $name ? ' aria-current="page"' : '' ?>><?= app_escape(app_label($label)) ?></a>
+          <a class="detail-tab" href="<?= app_escape($tabUrl($name, $year)) ?>"<?= $tab === $name ? ' aria-current="page"' : '' ?>><?= app_escape(app_label($label)) ?><?= $name === 'declarations' && $toReview > 0 ? ' (' . $toReview . ')' : '' ?></a>
           <?php endforeach; ?>
         </nav>
 
@@ -167,6 +178,169 @@ app_header('Frais kilométriques', $user);
           </form>
           <?php endif; ?>
         </section>
+
+        <?php elseif ($tab === 'declarations'): ?>
+        <?php
+            $accounts = array_column(array_filter(read_json_file(app_data_path('users.json')), 'is_array'), null, 'id');
+            $events = read_json_file(app_data_path('events.json'));
+            $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+            $formatTime = static fn (mixed $time): string => is_string($time) && ($moment = date_create_immutable($time)) !== false ? $moment->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i') : '';
+            // The name signed, otherwise that of the account.
+            $nameOf = static function (array $declaration) use ($accounts): string {
+                $account = $accounts[$declaration['user_id']] ?? null;
+                $signed = $declaration['snapshot']['member'] ?? null;
+                return ($signed !== null ? app_mileage_full_name($signed) : '') ?: ($account !== null ? app_mileage_full_name($account) ?: app_user_display_name($account) : __('mileage_compte_supprime'));
+            };
+            $badges = ['draft' => 'pending', 'submitted' => 'information', 'returned' => 'cancelled', 'accepted' => 'confirmed'];
+        ?>
+        <?php if ($reviewed !== null): ?>
+        <?php
+            $status = $reviewed['status'];
+            $review = $reviewed['review'] ?? [];
+            $canReview = app_mileage_can_review($user, $reviewed, app_impersonator());
+            $controls = $status === 'submitted' && $reviewed['snapshot'] !== null;
+            $alerts = $controls ? app_mileage_review_alerts($data, $reviewed, $accounts[$reviewed['user_id']] ?? null, $events, $today) : ['trips' => [], 'general' => []];
+            $reviewFields = static function (string $action) use ($hidden, $reviewed): void {
+                $hidden($action, $reviewed['revision']);
+                echo '<input type="hidden" name="id" value="', app_escape($reviewed['id']), '">';
+            };
+            $snapshotMember = $reviewed['snapshot']['member'] ?? null;
+        ?>
+        <section class="management-panel detail-panel has-tabs">
+          <p><a class="page-switch" href="<?= app_escape($tabUrl('declarations', $year)) ?>"><span aria-hidden="true">←</span> <?= app_escape(__('mileage_toutes_declarations')) ?></a></p>
+          <h2 class="detail-heading"><?= app_escape($nameOf($reviewed)) ?> <span class="status-badge status-badge-<?= $badges[$status] ?>"><?= app_escape(app_label(MILEAGE_STATUS_LABELS[$status])) ?></span></h2>
+          <?php if (($review['reason'] ?? '') !== ''): ?><p class="mileage-alert"><?= app_escape(__('mileage_renvoyee_par', ['name' => (string) ($review['by'] ?? ''), 'time' => $formatTime($review['at'] ?? null)]) . ' ' . $review['reason']) ?></p><?php endif; ?>
+          <?php if ($status === 'accepted'): ?><p class="muted-copy"><?= app_escape(__('mileage_acceptee_par', ['name' => (string) ($review['by'] ?? ''), 'time' => $formatTime($review['at'] ?? null)])) ?></p><?php endif; ?>
+          <?php if (!in_array($status, ['submitted', 'accepted'], true) || $reviewed['snapshot'] === null): ?>
+          <p class="muted-copy"><?= app_escape(__('mileage_chez_le_membre')) ?></p>
+          <?php else: ?>
+          <?php if ($snapshotMember !== null): ?>
+          <ul class="mileage-facts">
+            <?php if ($snapshotMember['city'] !== null): ?><li><?= app_escape($snapshotMember['city']['postcode'] . ' ' . $snapshotMember['city']['name']) ?></li><?php endif; ?>
+            <?php foreach ($reviewed['snapshot']['vehicles'] as $vehicle): ?><li><?= app_escape(app_mileage_vehicle_text($vehicle)) ?></li><?php endforeach; ?>
+          </ul>
+          <?php endif; ?>
+          <?php if ($alerts['general'] !== []): ?>
+          <p><strong><?= app_escape(__('mileage_a_verifier')) ?></strong></p>
+          <ul class="mileage-blockers"><?php foreach ($alerts['general'] as $code): ?><li><?= app_escape(app_mileage_alert_text($code, $alerts)) ?></li><?php endforeach; ?></ul>
+          <?php endif; ?>
+          <?php app_render_mileage_snapshot($reviewed, static function (array $trip) use ($alerts, $controls, $canReview, $reviewFields): void {
+              ?>
+                    <?php foreach ($alerts['trips'][$trip['event_id']] ?? [] as $code): ?><span class="mileage-gap"><?= app_escape(app_mileage_alert_text($code)) ?></span><?php endforeach; ?>
+                    <?php if ($controls && $canReview && $trip['mode'] !== 'none' && !is_array($trip['excluded'] ?? null)): ?>
+                    <details class="mileage-correct">
+                      <summary><?= app_escape(__('mileage_ecarter')) ?></summary>
+                      <form method="post" action="mileage-admin-action.php" class="form-stack">
+                        <?php $reviewFields('exclude_trip'); ?>
+                        <input type="hidden" name="event_id" value="<?= app_escape($trip['event_id']) ?>">
+                        <input name="reason" maxlength="500" required aria-label="<?= app_escape(__('mileage_motif')) ?>" placeholder="<?= app_escape(__('mileage_motif')) ?>">
+                        <div class="form-actions"><button class="secondary-button compact-button" type="submit"><?= app_escape(__('mileage_ecarter')) ?></button></div>
+                      </form>
+                    </details>
+                    <?php endif; ?>
+<?php
+          }); ?>
+          <?php endif; ?>
+        </section>
+
+        <?php if (($controls || $status === 'accepted') && !$canReview): ?>
+        <section class="management-panel"><p class="muted-copy"><?= app_escape(__('mileage_controle_soi_meme')) ?></p></section>
+        <?php elseif ($controls): ?>
+        <section class="management-panel" aria-labelledby="mileage-accept-title">
+          <h2 class="detail-heading" id="mileage-accept-title"><?= app_escape(__('mileage_accepter')) ?></h2>
+          <?php if (in_array('higher', $alerts['general'], true) || $reviewed['snapshot']['totals']['distance'] === 0): ?>
+          <p class="mileage-alert"><?= app_escape($reviewed['snapshot']['totals']['distance'] === 0 ? __('mileage_acceptation_vide') : __('mileage_acceptation_hausse')) ?></p>
+          <?php else: ?>
+          <form method="post" action="mileage-admin-action.php" class="mileage-sign">
+            <?php $reviewFields('accept'); ?>
+            <?php if ($settings['signed_copy']): ?><label><input type="checkbox" name="confirm[]" value="signed_copy" required> <?= app_escape(__('mileage_confirme_exemplaire')) ?></label><?php endif; ?>
+            <label><input type="checkbox" name="confirm[]" value="power" required> <?= app_escape(__('mileage_confirme_puissance')) ?></label>
+            <?php if ($alerts['trips'] !== [] || $alerts['general'] !== []): ?><label><input type="checkbox" name="confirm[]" value="alerts" required> <?= app_escape(__('mileage_confirme_alertes')) ?></label><?php endif; ?>
+            <div class="form-actions"><button class="primary-button" type="submit"><?= app_escape(__('mileage_accepter_montant', ['amount' => app_format_amount($reviewed['snapshot']['totals']['amount'])])) ?></button></div>
+          </form>
+          <?php endif; ?>
+        </section>
+        <section class="management-panel" aria-labelledby="mileage-return-title">
+          <h2 class="detail-heading" id="mileage-return-title"><?= app_escape(__('mileage_renvoyer')) ?></h2>
+          <p class="muted-copy"><?= app_escape(__('mileage_renvoyer_aide')) ?></p>
+          <?php if ($today->format('Y-m-d') > app_mileage_deadline($data, $year)): ?><p class="mileage-alert"><?= app_escape(__('mileage_renvoyer_delai')) ?> <a class="page-switch" href="<?= app_escape($tabUrl('reglages', $year)) ?>"><?= app_escape(__('mileage_onglet_reglages')) ?></a></p><?php endif; ?>
+          <form method="post" action="mileage-admin-action.php" class="form-stack">
+            <?php $reviewFields('return'); ?>
+            <label for="mileage-reason"><?= app_escape(__('mileage_motif')) ?></label>
+            <input id="mileage-reason" name="reason" maxlength="500" required>
+            <div class="form-actions"><button class="secondary-button" type="submit"><?= app_escape(__('mileage_renvoyer')) ?></button></div>
+          </form>
+        </section>
+        <?php elseif ($status === 'accepted'): ?>
+        <section class="management-panel" aria-labelledby="mileage-accounted-title">
+          <h2 class="detail-heading" id="mileage-accounted-title"><?= app_escape(__('mileage_comptabilisation')) ?></h2>
+          <form method="post" action="mileage-admin-action.php" class="form-stack">
+            <?php $reviewFields('set_accounted'); ?>
+            <label for="mileage-accounted"><?= app_escape(__('mileage_comptabilise_le')) ?></label>
+            <input id="mileage-accounted" name="accounted_on" type="date" max="<?= $today->format('Y-m-d') ?>" value="<?= app_escape((string) $reviewed['accounted_on']) ?>">
+            <div class="form-actions"><button class="secondary-button" type="submit"><?= app_escape(__('enregistrer')) ?></button></div>
+          </form>
+        </section>
+        <?php endif; ?>
+
+        <?php else: ?>
+        <?php
+            $filterState = is_string($_GET['etat'] ?? null) && isset(MILEAGE_STATUS_LABELS[$_GET['etat']]) ? $_GET['etat'] : '';
+            $shown = array_filter($yearDeclarations, static fn (array $declaration): bool => $filterState === '' || $declaration['status'] === $filterState);
+            // Those to control first, then by name.
+            uasort($shown, static fn (array $a, array $b): int => [$a['status'] !== 'submitted', app_ascii($nameOf($a))] <=> [$b['status'] !== 'submitted', app_ascii($nameOf($b))]);
+            $sum = ['submitted' => 0, 'accepted' => 0];
+            foreach ($yearDeclarations as $declaration) {
+                if (isset($sum[$declaration['status']])) {
+                    $sum[$declaration['status']] += $declaration['snapshot']['totals']['amount'] ?? 0;
+                }
+            }
+        ?>
+        <section class="management-panel detail-panel has-tabs">
+          <p><strong><?= app_escape(__n('mileage_a_controler_une', 'mileage_a_controler_plusieurs', $toReview)) ?></strong> · <?= app_escape(__('mileage_sommes', ['submitted' => app_format_amount($sum['submitted']), 'accepted' => app_format_amount($sum['accepted'])])) ?></p>
+          <nav class="mileage-year" aria-label="<?= app_escape(__('statut')) ?>">
+            <?php foreach (['' => __('mileage_tous_etats')] + array_map('app_label', MILEAGE_STATUS_LABELS) as $value => $label): ?>
+            <a class="secondary-button compact-button" href="<?= app_escape($tabUrl('declarations', $year) . ($value !== '' ? '&etat=' . $value : '')) ?>"<?= $filterState === $value ? ' aria-current="true"' : '' ?>><?= app_escape($label) ?></a>
+            <?php endforeach; ?>
+          </nav>
+          <?php if ($shown === []): ?>
+          <p class="muted-copy"><?= app_escape(__('mileage_aucune_declaration')) ?></p>
+          <?php else: ?>
+          <div class="log-scroll">
+            <table class="log-table mileage-list">
+              <thead>
+                <tr>
+                  <th scope="col"><?= app_escape(__('membre')) ?></th>
+                  <th scope="col"><?= app_escape(__('statut')) ?></th>
+                  <th scope="col" class="amount-cell"><?= app_escape(__('montant')) ?></th>
+                  <th scope="col" class="amount-cell"><?= app_escape(__('mileage_distance_comptee')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_renonciation_du')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_comptabilise_le')) ?></th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($shown as $declaration): ?>
+                <?php
+                    // A draft or a returned declaration is not final: no amount.
+                    $final = isset($sum[$declaration['status']]) && $declaration['snapshot'] !== null;
+                    $alerts = $declaration['status'] === 'submitted' && $final ? app_mileage_review_alerts($data, $declaration, $accounts[$declaration['user_id']] ?? null, $events, $today) : null;
+                    $alertCount = $alerts === null ? 0 : count($alerts['general']) + array_sum(array_map('count', $alerts['trips']));
+                ?>
+                <tr>
+                  <td><a class="log-event-link" href="<?= app_escape($tabUrl('declarations', $year) . '&id=' . rawurlencode($declaration['id'])) ?>"><?= app_escape($nameOf($declaration)) ?></a><?php if ($alertCount > 0): ?><span class="mileage-gap"><?= app_escape(__n('mileage_point_a_verifier', 'mileage_points_a_verifier', $alertCount)) ?></span><?php endif; ?></td>
+                  <td><span class="status-badge status-badge-<?= $badges[$declaration['status']] ?>"><?= app_escape(app_label(MILEAGE_STATUS_LABELS[$declaration['status']])) ?></span></td>
+                  <td class="amount-cell"><?= $final ? app_escape(app_format_amount($declaration['snapshot']['totals']['amount'])) : '—' ?></td>
+                  <td class="amount-cell"><?= $final ? app_escape(app_mileage_format_distance($declaration['snapshot']['totals']['distance'])) : '—' ?></td>
+                  <td><?= $final ? app_escape($formatTime($declaration['waiver']['at'] ?? null)) : '—' ?></td>
+                  <td><?= $declaration['accounted_on'] !== null ? app_escape($formatDate($declaration['accounted_on'])) : '—' ?></td>
+                </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <?php endif; ?>
+        </section>
+        <?php endif; ?>
 
         <?php elseif ($tab === 'baremes'): ?>
         <?php

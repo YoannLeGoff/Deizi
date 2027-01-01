@@ -28,7 +28,7 @@ const MILEAGE_SCALE_MAX_JUMP = 10;
 // Eligibility of a date ("mileage" in events.json; absent = to decide).
 const MILEAGE_ELIGIBILITY = ['undecided' => 'À décider', 'eligible' => 'Éligible', 'not_eligible' => 'Non éligible'];
 // Tabs of mileage-admin.php.
-const MILEAGE_TABS = ['eligibilite' => 'Éligibilité des dates', 'baremes' => 'Barèmes', 'reglages' => 'Réglages'];
+const MILEAGE_TABS = ['eligibilite' => 'Éligibilité des dates', 'declarations' => 'Déclarations', 'baremes' => 'Barèmes', 'reglages' => 'Réglages'];
 const MILEAGE_DECLARATION_STATUSES = ['draft', 'submitted', 'returned', 'accepted'];
 const MILEAGE_MODES = ['car', 'bus', 'none'];
 const MILEAGE_DIRECTIONS = ['round', 'out', 'back'];
@@ -1163,4 +1163,196 @@ function app_render_mileage_totals(array $totals, array $vehicles, array $scale)
               <li class="mileage-total"><strong><?= app_escape(__('total')) ?></strong> <span><?= app_escape(app_mileage_format_distance($totals['distance'])) ?></span> <span><?= app_escape($totals['amount'] === null ? '—' : app_format_amount($totals['amount'])) ?></span></li>
             </ul>
 <?php
+}
+
+// Declaration as submitted (frozen copy), for the member and the controllers. $tripExtra(trip) adds
+// to the cell of a trip.
+function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = null): void
+{
+    $snapshot = $declaration['snapshot'] ?? [];
+    $waiver = $declaration['waiver'] ?? [];
+    $totals = ($snapshot['totals'] ?? []) + ['distance' => 0, 'amount' => 0, 'vehicles' => []];
+    $vehicles = $snapshot['vehicles'] ?? [];
+    $scale = $snapshot['scale'] ?? [];
+    ?>
+          <div class="log-scroll">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th scope="col"><?= app_escape(__('date')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_trajet')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_distance_comptee')) ?></th>
+                  <th scope="col"><?= app_escape(__('montant')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_mission')) ?></th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($snapshot['trips'] ?? [] as $trip): ?>
+                <?php
+                    $moves = $trip['mode'] !== 'none';
+                    $excluded = is_array($trip['excluded'] ?? null);
+                    $counted = $moves && !$excluded;
+                    $vehicle = $vehicles[$trip['vehicle_id']] ?? null;
+                ?>
+                <tr<?= $excluded ? ' class="mileage-excluded"' : '' ?>>
+                  <td><?= app_escape(app_parse_date($trip['date'])?->format('d/m/Y') ?? '') ?></td>
+                  <td>
+                    <strong class="mileage-trip-cell"><?= app_escape($trip['title']) ?></strong><br><?= app_escape(app_label(MILEAGE_MODE_LABELS[$trip['mode']])) ?><?php if ($moves): ?> · <?= app_escape(($trip['departure']['name'] ?? '') . ' → ' . $trip['arrival']) ?> · <?= app_escape(app_label(MILEAGE_DIRECTION_LABELS[$trip['direction']])) ?><?php endif; ?>
+                    <?php if ($excluded): ?><span class="mileage-gap"><?= app_escape(__('mileage_ecarte') . ' ' . $trip['excluded']['reason']) ?></span><?php endif; ?>
+                    <?php if ($tripExtra !== null) { $tripExtra($trip); } ?>
+                  </td>
+                  <td><?php if ($counted): ?><?= app_escape(app_mileage_format_distance($trip['distance'])) ?><?php if ($trip['corrected'] !== null && $trip['corrected'] !== $trip['computed']): ?><span class="mileage-gap"><?= app_escape(__('mileage_corrigee') . ' ' . $trip['reason']) ?></span><?php endif; ?><?php else: ?>—<?php endif; ?></td>
+                  <td><?php if ($counted): ?><?= app_escape(app_format_amount($trip['amount'])) ?><?php if ($vehicle !== null): ?><span class="log-sub"><?= app_escape(app_mileage_rate_text($scale, $vehicle, $totals['vehicles'][$trip['vehicle_id']]['distance'] ?? 0)) ?></span><?php endif; ?><?php else: ?>—<?php endif; ?></td>
+                  <td><?= $moves ? app_escape(implode(' — ', array_filter([$trip['mission'], $trip['mission_note']]))) : '—' ?></td>
+                </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <?php app_render_mileage_totals($totals, $vehicles, $scale); ?>
+          <?php if ($waiver !== []): ?>
+          <blockquote class="mileage-waiver" lang="fr"><?= app_escape((string) ($waiver['text'] ?? '')) ?></blockquote>
+          <?php $signed = date_create_immutable((string) ($waiver['at'] ?? '')); ?>
+          <?php if ($signed !== false): ?><p class="muted-copy"><?= app_escape(__('mileage_signee_le', ['name' => (string) ($waiver['name'] ?? ''), 'time' => $signed->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i')])) ?></p><?php endif; ?>
+          <?php if (($waiver['amount'] ?? $totals['amount']) !== $totals['amount']): ?><p class="muted-copy"><?= app_escape(__('mileage_montant_signe', ['amount' => app_format_amount($waiver['amount'])])) ?></p><?php endif; ?>
+          <?php endif; ?>
+<?php
+}
+
+// --- Control of the submitted declarations ---
+
+// Whether $user may control a declaration: a controller, for someone else, in their own name.
+function app_mileage_can_review(array $user, array $declaration, ?array $impersonator): bool
+{
+    return in_array($user['role'] ?? null, LOGISTICS_ROLES, true) && $impersonator === null && $declaration['user_id'] !== (string) $user['id'];
+}
+
+// Totals of the trips of a frozen copy that are not set aside. $distance(trip) gives the one-way
+// distance, that of the copy by default.
+function app_mileage_snapshot_totals(array $snapshot, array $scale, ?callable $distance = null): array
+{
+    $trips = [];
+    foreach ($snapshot['trips'] as $index => $trip) {
+        if (!is_array($trip['excluded'] ?? null)) {
+            $oneWay = $distance !== null ? $distance($trip) : null;
+            $trips[$index] = ['distance' => $oneWay ?? $trip['corrected'] ?? $trip['computed'] ?? 0] + $trip;
+        }
+    }
+    return app_mileage_totals($trips, $snapshot['vehicles'], $scale);
+}
+
+// Frozen copy without one of its trips: the amount goes down, the waiver stays (FR-049). Null when
+// the trip cannot be set aside.
+function app_mileage_exclude_trip(array $snapshot, string $eventId, array $exclusion): ?array
+{
+    $index = array_search($eventId, array_column($snapshot['trips'], 'event_id'), true);
+    if ($index === false || $snapshot['trips'][$index]['mode'] === 'none' || is_array($snapshot['trips'][$index]['excluded'] ?? null)) {
+        return null;
+    }
+    $before = $snapshot['totals']['amount'];
+    $snapshot['trips'][$index]['excluded'] = $exclusion;
+    $totals = app_mileage_snapshot_totals($snapshot, $snapshot['scale']);
+    // A scale with a falling bracket could make the amount rise.
+    if ($totals['amount'] === null || $totals['amount'] > $before) {
+        return null;
+    }
+    foreach ($snapshot['trips'] as $key => $trip) {
+        $snapshot['trips'][$key] = ($totals['trips'][$key] ?? ['distance' => 0, 'amount' => 0]) + $trip;
+    }
+    $snapshot['totals'] = array_diff_key($totals, ['trips' => true]);
+    return $snapshot;
+}
+
+// What a controller must look at in a submitted declaration: 'trips' [event id => codes], 'general'
+// codes, 'added' (dates that could be declared since) and 'current', the amount as it would be
+// calculated today. $member is null when the account no longer exists.
+function app_mileage_review_alerts(array $data, array $declaration, ?array $member, array $events, DateTimeImmutable $today): array
+{
+    $snapshot = $declaration['snapshot'];
+    $year = $declaration['year'];
+    $events = array_column($events, null, 'id');
+    $alerts = ['trips' => [], 'general' => [], 'added' => 0, 'current' => null];
+    $places = [];
+    foreach ($snapshot['trips'] as $trip) {
+        if ($trip['mode'] !== 'none' && !is_array($trip['excluded'] ?? null)) {
+            $places[] = $trip['date'] . ' ' . app_ascii($trip['location']);
+        }
+    }
+    $places = array_count_values($places);
+    foreach ($snapshot['trips'] as $trip) {
+        if ($trip['mode'] === 'none' || is_array($trip['excluded'] ?? null)) {
+            continue;
+        }
+        $event = $events[$trip['event_id']] ?? null;
+        $gaps = $event === null || $member === null ? [] : app_mileage_event_gaps($member, $event, $year, $today);
+        $codes = array_keys(array_filter([
+            'gone' => $event === null,
+            'not_offered' => $gaps === null,
+            'incomplete' => $gaps !== null && $gaps !== [],
+            'moved' => $event !== null && ($event['date'] !== $trip['date'] || trim((string) ($event['location'] ?? '')) !== $trip['location']),
+            'typed' => $trip['computed'] === null,
+            'corrected' => $trip['computed'] !== null && $trip['corrected'] !== null && $trip['corrected'] !== $trip['computed'],
+            'long' => $trip['distance'] > MILEAGE_LONG_TRIP,
+            'zero' => $trip['distance'] === 0,
+            'twins' => $places[$trip['date'] . ' ' . app_ascii($trip['location'])] > 1,
+        ]));
+        if ($codes !== []) {
+            $alerts['trips'][$trip['event_id']] = $codes;
+        }
+    }
+    // Today's scale, headquarters and places, when the distance is already known.
+    $alerts['current'] = app_mileage_snapshot_totals($snapshot, app_mileage_active_scale($data, $year), static fn (array $trip): ?int => $trip['mode'] === 'none'
+        ? 0 : $trip['corrected'] ?? app_mileage_known_distance($data, $trip, $events[$trip['event_id']] ?? []))['amount'];
+    if ($member !== null) {
+        $declared = array_column($snapshot['trips'], 'event_id');
+        foreach (app_mileage_year_events(array_values($events), $year) as $event) {
+            $alerts['added'] += !in_array((string) $event['id'], $declared, true) && app_mileage_event_gaps($member, $event, $year, $today) === [] ? 1 : 0;
+        }
+    }
+    $signed = date_create_immutable((string) ($declaration['waiver']['at'] ?? ''));
+    $amount = $snapshot['totals']['amount'];
+    $alerts['general'] = array_keys(array_filter([
+        'no_scale' => $alerts['current'] === null,
+        'higher' => $alerts['current'] !== null && $alerts['current'] > $amount,
+        'lower' => $alerts['current'] !== null && $alerts['current'] < $amount,
+        'late' => $signed !== false && (int) $signed->setTimezone(new DateTimeZone('Europe/Paris'))->format('Y') > $year,
+        'added' => $alerts['added'] > 0,
+        'no_member' => $member === null,
+    ]));
+    return $alerts;
+}
+
+// Why a submitted declaration cannot be accepted with what the controller confirmed; null when it can.
+function app_mileage_acceptance_problem(array $settings, array $declaration, array $alerts, array $confirmed): ?string
+{
+    return match (true) {
+        $declaration['snapshot']['totals']['distance'] === 0 => 'empty',
+        in_array('higher', $alerts['general'], true) => 'higher',
+        !in_array('power', $confirmed, true) => 'power',
+        $settings['signed_copy'] && !in_array('signed_copy', $confirmed, true) => 'signed_copy',
+        ($alerts['trips'] !== [] || $alerts['general'] !== []) && !in_array('alerts', $confirmed, true) => 'alerts',
+        default => null,
+    };
+}
+
+function app_mileage_alert_text(string $code, array $alerts = []): string
+{
+    return match ($code) {
+        'gone' => __('mileage_alerte_supprimee'),
+        'not_offered' => __('mileage_alerte_plus_proposee'),
+        'incomplete' => __('mileage_alerte_incomplete'),
+        'moved' => __('mileage_alerte_deplacee'),
+        'typed' => __('mileage_alerte_saisie'),
+        'corrected' => __('mileage_alerte_corrigee'),
+        'long' => __('mileage_alerte_longue'),
+        'zero' => __('mileage_alerte_nulle'),
+        'twins' => __('mileage_alerte_double'),
+        'no_scale' => __('mileage_alerte_sans_bareme'),
+        'higher' => __('mileage_alerte_hausse', ['amount' => app_format_amount($alerts['current'] ?? null)]),
+        'lower' => __('mileage_alerte_baisse', ['amount' => app_format_amount($alerts['current'] ?? null)]),
+        'late' => __('mileage_alerte_annee'),
+        'added' => __n('mileage_alerte_ajout_une', 'mileage_alerte_ajout_plusieurs', $alerts['added'] ?? 0),
+        'no_member' => __('mileage_alerte_compte'),
+        default => $code,
+    };
 }

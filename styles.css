@@ -1576,6 +1576,11 @@ a.settings-row-title:hover { color: var(--sea); }
 .mileage-privacy { max-width: 640px; margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
 .mileage-privacy > summary { color: var(--sea); font-weight: 700; cursor: pointer; }
 .account-self fieldset.form-stack { padding-bottom: 16px; }
+/* Control of a declaration (mileage-admin.php). */
+.mileage-list .amount-cell { text-align: right; white-space: nowrap; }
+.log-table td:has(.mileage-trip-cell) { min-width: 190px; }
+.mileage-excluded td { color: var(--muted); }
+.mileage-excluded strong { text-decoration: line-through; }
 /* Declaration of a member (mileage.php) and its widget on the home page. */
 .mileage-widget { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 26px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); font-size: 13px; }
 .mileage-widget h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }

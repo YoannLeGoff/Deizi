@@ -182,7 +182,7 @@ Les montants se saisissent en euros (« 1250,50 » ou « 1 250,50 ») et sont en
 
 ## Frais kilométriques (en cours)
 
-La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Dans un premier temps, seuls les logisticiens et les administrateurs déclarent leurs trajets ; le contrôle des déclarations transmises reste à venir (`specs/001-abandon-frais-km/`).
+La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Dans un premier temps, seuls les logisticiens et les administrateurs déclarent leurs trajets ; les exports, les archives et le récapitulatif imprimable restent à venir (`specs/001-abandon-frais-km/`).
 
 - **Éligibilité des dates** : une case « Éligible » par date, directement sur la liste, à cocher ou décocher puis à enregistrer. Le formulaire de la date garde les trois états (À décider, Éligible, Non éligible ; clé `mileage` de `data/events.json`) ; une date à décider apparaît non cochée. Retirer l'éligibilité d'une date déjà utilisée par une déclaration demande une confirmation.
 - **Barèmes** : tableaux officiels des voitures, motos et cyclomoteurs. Un barème en préparation ne sert à aucun calcul ; celui d'une année précédente peut être copié.
@@ -195,6 +195,13 @@ L'encart **Déclaration fiscale** de l'accueil mène à la déclaration de l'ann
 - « À déclarer » : dates passées, éligibles, validées, avec un lieu et une réponse « Présent ». Pour chacune, le membre choisit sa voiture, le bus (seul le trajet jusqu'au siège compte) ou « Sans ma voiture », puis le sens, le véhicule et la mission. « À compléter » liste les dates auxquelles il manque une information.
 - Le serveur demande les distances au service d'itinéraire de l'IGN (`data.geopf.fr`), qui ne reçoit que deux positions, et les garde. Sans réponse, ou si l'arrivée calculée est à plus de 2 km du lieu, le membre saisit les kilomètres. Une distance corrigée, ou de plus de 1 500 km comptés, demande une justification.
 - Le brouillon s'enregistre au fil de la saisie (`mileage.js`), ou par un bouton sans JavaScript. La transmission demande quatre attestations non cochées d'avance, dont la renonciation ; une copie des trajets, du barème et des montants est alors figée, et la transmission notée au journal d'audit.
+
+L'onglet **Déclarations** sert à contrôler celles des autres, jamais la sienne, ni « en tant que » quelqu'un d'autre. Il signale ce qui a changé depuis la transmission (date, lieu, réponse, barème) et les distances saisies, corrigées ou longues. Un contrôleur peut :
+
+- **écarter un trajet** avec un motif : le total baisse, la renonciation garde sa date ;
+- **renvoyer** la déclaration avec un motif : le membre corrige, puis renonce de nouveau ;
+- **accepter**, après avoir confirmé l'exemplaire signé (si exigé), la puissance du véhicule et les points signalés. C'est impossible si le montant recalculé dépasse celui qui est signé ;
+- **noter la date de comptabilisation** d'une déclaration acceptée.
 
 Les données sont dans `data/mileage.json` et les règles dans `lib/mileage.php`, vérifiées par `php tools/mileage-check.php`.
 

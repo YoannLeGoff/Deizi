@@ -54,46 +54,9 @@ app_header(__('mileage_declaration_titre'), $user);
         <section class="management-panel"><p class="muted-copy"><?= app_escape(__('mileage_profil_impersonation')) ?></p></section>
 
         <?php elseif (!$editable): ?>
-        <?php
-            $snapshot = $declaration['snapshot'] ?? [];
-            $waiver = $declaration['waiver'] ?? [];
-            $totals = ($snapshot['totals'] ?? []) + ['distance' => 0, 'amount' => 0, 'vehicles' => []];
-            $vehicles = $snapshot['vehicles'] ?? [];
-            $scale = $snapshot['scale'] ?? [];
-        ?>
         <section class="management-panel">
           <p><?= app_escape($status === 'accepted' ? __('mileage_acceptee_aide') : __('mileage_transmise_aide')) ?></p>
-          <div class="log-scroll">
-            <table class="log-table">
-              <thead>
-                <tr>
-                  <th scope="col"><?= app_escape(__('date')) ?></th>
-                  <th scope="col"><?= app_escape(__('mileage_trajet')) ?></th>
-                  <th scope="col"><?= app_escape(__('mileage_distance_comptee')) ?></th>
-                  <th scope="col"><?= app_escape(__('montant')) ?></th>
-                  <th scope="col"><?= app_escape(__('mileage_mission')) ?></th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($snapshot['trips'] ?? [] as $trip): ?>
-                <?php $counted = $trip['mode'] !== 'none'; $vehicle = $vehicles[$trip['vehicle_id']] ?? null; ?>
-                <tr>
-                  <td><?= app_escape($formatDate($trip['date'])) ?></td>
-                  <td><strong><?= app_escape($trip['title']) ?></strong><br><?= app_escape(app_label(MILEAGE_MODE_LABELS[$trip['mode']])) ?><?php if ($counted): ?> · <?= app_escape(($trip['departure']['name'] ?? '') . ' → ' . $trip['arrival']) ?> · <?= app_escape(app_label(MILEAGE_DIRECTION_LABELS[$trip['direction']])) ?><?php endif; ?></td>
-                  <td><?php if ($counted): ?><?= app_escape(app_mileage_format_distance($trip['distance'])) ?><?php if ($trip['corrected'] !== null && $trip['corrected'] !== $trip['computed']): ?><span class="mileage-gap"><?= app_escape(__('mileage_corrigee') . ' ' . $trip['reason']) ?></span><?php endif; ?><?php else: ?>—<?php endif; ?></td>
-                  <td><?php if ($counted): ?><?= app_escape(app_format_amount($trip['amount'])) ?><?php if ($vehicle !== null): ?><span class="log-sub"><?= app_escape(app_mileage_rate_text($scale, $vehicle, $totals['vehicles'][$trip['vehicle_id']]['distance'] ?? 0)) ?></span><?php endif; ?><?php else: ?>—<?php endif; ?></td>
-                  <td><?= $counted ? app_escape(implode(' — ', array_filter([$trip['mission'], $trip['mission_note']]))) : '—' ?></td>
-                </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-          <?php app_render_mileage_totals($totals, $vehicles, $scale); ?>
-          <?php if ($waiver !== []): ?>
-          <blockquote class="mileage-waiver" lang="fr"><?= app_escape((string) ($waiver['text'] ?? '')) ?></blockquote>
-          <?php $signed = date_create_immutable((string) ($waiver['at'] ?? '')); ?>
-          <?php if ($signed !== false): ?><p class="muted-copy"><?= app_escape(__('mileage_signee_le', ['name' => (string) ($waiver['name'] ?? ''), 'time' => $signed->setTimezone($timezone)->format('d/m/Y H:i')])) ?></p><?php endif; ?>
-          <?php endif; ?>
+          <?php app_render_mileage_snapshot($declaration); ?>
         </section>
 
         <?php elseif (!app_mileage_is_open($data)): ?>
@@ -109,7 +72,11 @@ app_header(__('mileage_declaration_titre'), $user);
             $currentYear = (int) $today->format('Y');
         ?>
         <?php if ($status === 'returned'): ?>
-        <section class="management-panel" role="note"><h2 class="detail-heading"><?= app_escape(__('mileage_renvoyee_titre')) ?></h2><p><?= app_escape((string) ($declaration['review']['reason'] ?? '')) ?></p></section>
+        <section class="management-panel" role="note"><h2 class="detail-heading"><?= app_escape(__('mileage_renvoyee_titre')) ?></h2><p><?= app_escape((string) ($declaration['review']['reason'] ?? '')) ?></p>
+          <?php foreach ($declaration['snapshot']['trips'] ?? [] as $trip): ?>
+          <?php if (is_array($trip['excluded'] ?? null)): ?><p class="mileage-alert"><?= app_escape($formatDate($trip['date']) . ' — ' . $trip['title'] . ' · ' . __('mileage_ecarte') . ' ' . $trip['excluded']['reason']) ?></p><?php endif; ?>
+          <?php endforeach; ?>
+        </section>
         <?php endif; ?>
         <section class="management-panel">
           <p><strong><?= app_escape(__('mileage_date_limite')) ?> : <?= app_escape($formatDate($deadline)) ?></strong><?php if ($currentYear === $year): ?>. <?= app_escape(__('mileage_delai_consequence')) ?><?php endif; ?></p>

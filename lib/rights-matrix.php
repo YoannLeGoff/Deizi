@@ -78,6 +78,7 @@ const RIGHTS_MATRIX = [
         ['Ouvrir les déclarations, régler leur conservation et l’exigence d’un exemplaire signé', [false, false, false, false, true]],
         ['Renseigner ses véhicules et sa ville (Mon compte, une fois les déclarations ouvertes ; sauf comptes « Mineur »)', [false, false, false, true, true]],
         ['Déclarer ses propres trajets et renoncer à leur remboursement (jamais « en tant que » ; sauf comptes « Mineur »)', [false, false, false, true, true]],
+        ['Contrôler les déclarations de frais des autres : accepter, renvoyer, écarter un trajet, noter la comptabilisation (jamais la sienne)', [false, false, false, true, true]],
         ['Voir les barèmes, réglages et déclarations de frais dans le journal d’audit', [false, false, false, true, true]],
     ],
     'Configuration' => [
