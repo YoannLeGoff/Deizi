@@ -99,6 +99,9 @@ body.m-menu-open { overflow: hidden; }
 .agenda-filters:not(:has(.m-agenda-tabs)) .filters-accordion { padding-top: 54px; }
 .m-agenda .filter-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 13px; }
 .filter-row-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.m-agenda .quick-filter { margin: 0; padding: 10px 12px; background: var(--white); border-bottom: 1px solid var(--line); }
+.m-agenda .quick-filter input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.m-agenda .quick-filter .field-help:empty { display: none; }
 .m-agenda .event-list { display: block; }
 .m-month { margin: 0; padding: 9px 12px 4px; color: var(--black); background: var(--grey); font: 700 12px/1.4 var(--sans); }
 .event-card, .event-card:hover { display: grid; min-height: 64px; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--line); box-shadow: none; transform: none; }

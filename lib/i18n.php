@@ -408,6 +408,8 @@ const JS_TEXTS = [
     'js_date_fin_posterieure',
     'js_cochez_section_geree',
     'js_lien_copie',
+    'js_n_date_sur_total',
+    'js_n_dates_sur_total',
     'js_n_sur_total_affiche',
     'js_n_sur_total_affiches',
     'js_notifications_installez_application',

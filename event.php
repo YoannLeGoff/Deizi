@@ -530,13 +530,13 @@ if ($mobileView === 'main') {
             <p class="muted-copy"><?= app_escape(__('personne_na_encore_repondu_ce_sondage_phrase')) ?></p>
             <?php else: ?>
             <?php // Filter on the login, first name or last name (menu.js; ignores case and accents). ?>
-            <div class="poll-detail-filter" data-poll-filter hidden>
+            <div class="quick-filter" data-quick-filter hidden>
               <label for="poll-detail-search"><?= app_escape(__('filtrer')) ?></label>
               <input id="poll-detail-search" type="search" placeholder="<?= app_escape(__('identifiant_prenom_nom')) ?>" autocomplete="off" aria-describedby="poll-detail-count">
-              <span class="field-help" id="poll-detail-count" aria-live="polite" data-poll-filter-count></span>
+              <span class="field-help" id="poll-detail-count" aria-live="polite" data-quick-filter-count></span>
             </div>
             <div class="log-scroll">
-              <table class="log-table poll-detail-table" data-poll-filter-table>
+              <table class="log-table poll-detail-table" data-quick-filter-list>
                 <thead>
                   <tr>
                     <th scope="col"><?= app_escape(__('identifiant')) ?></th>
@@ -566,7 +566,7 @@ if ($mobileView === 'main') {
                     <?php endforeach; ?>
                   </tr>
                   <?php endforeach; ?>
-                  <tr data-poll-filter-empty hidden>
+                  <tr data-quick-filter-empty hidden>
                     <td colspan="<?= 3 + count($userInfo) + count($activePoll['options']) ?>" class="muted-copy"><?= app_escape(__('aucun_membre_correspond_ce_filtre_phrase')) ?></td>
                   </tr>
                 </tbody>

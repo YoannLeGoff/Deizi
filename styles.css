@@ -62,11 +62,11 @@ a { color: inherit; text-decoration: none; }
 .poll-detail-heading { align-items: center; margin-bottom: 12px; }
 .poll-detail .poll-detail-heading .detail-heading { margin: 0; }
 .poll-detail-print-title { display: none; }
-.poll-detail-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-.poll-detail-filter label { font-weight: 700; font-size: 13px; }
-.poll-detail-filter input { width: min(320px, 100%); min-height: 36px; padding: 6px 10px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 3px; font: 13px var(--sans); }
-.poll-detail-filter input:focus { border-color: var(--sea); outline: 2px solid rgba(7, 112, 138, .18); }
-.poll-detail-filter .field-help { margin: 0; }
+.quick-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.quick-filter label { font-weight: 700; font-size: 13px; }
+.quick-filter input { width: min(320px, 100%); min-height: 36px; padding: 6px 10px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 3px; font: 13px var(--sans); }
+.quick-filter input:focus { border-color: var(--sea); outline: 2px solid rgba(7, 112, 138, .18); }
+.quick-filter .field-help { margin: 0; }
 .poll-detail-table th, .poll-detail-table td { white-space: nowrap; vertical-align: middle; }
 .poll-detail-table .poll-detail-option { text-align: center; }
 .poll-detail-check { color: var(--yes-fg); font-weight: 700; }
@@ -1237,7 +1237,7 @@ h1 .change-dot { width: 12px; height: 12px; margin-left: 4px; vertical-align: .9
   body.is-printing-poll-detail *:not(:has(.poll-detail), .poll-detail, .poll-detail *) { display: none !important; }
   body.is-printing-poll-detail :has(.poll-detail) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
   body.is-printing-poll-detail .poll-detail { page: poll-detail; margin: 0; padding: 0; border: 0; }
-  body.is-printing-poll-detail .poll-detail-heading button, body.is-printing-poll-detail .poll-detail-filter { display: none !important; }
+  body.is-printing-poll-detail .poll-detail-heading button, body.is-printing-poll-detail .quick-filter { display: none !important; }
   body.is-printing-poll-detail .poll-detail-print-title { display: block; margin: 0 0 10px; font-size: 12px; line-height: 1.4; }
   body.is-printing-poll-detail .poll-detail .log-scroll { overflow: visible; }
   body.is-printing-poll-detail .poll-detail-table { width: 100%; font-size: 9.5px; }
@@ -1362,7 +1362,7 @@ h1 .change-dot { width: 12px; height: 12px; margin-left: 4px; vertical-align: .9
 .filters-accordion-title { color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .filters-accordion-summary { color: var(--muted); font-size: 12px; }
 .filters-accordion .filters { margin: 0 0 14px; }
-@media print { .filters-accordion { display: none !important; } }
+@media print { .filters-accordion, .quick-filter { display: none !important; } }
 
 /* Announcements: "Administrateur" tab (every announcement). */
 .announcement-admin-table td { min-width: 90px; }

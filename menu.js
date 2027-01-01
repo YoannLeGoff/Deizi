@@ -351,32 +351,54 @@ document.querySelectorAll("[data-status-colors] [data-status-row]").forEach((row
   }
 });
 
-// Detailed poll table: filter the rows on the login, first name or last name, ignoring case and accents.
-document.querySelectorAll("[data-poll-filter]").forEach((filter) => {
-  const table = filter.parentElement.querySelector("[data-poll-filter-table]");
+// Quick filter, as the text is typed and ignoring case and accents: detailed poll table (login,
+// first name, last name) and dates of the home page (title, place). It applies to the elements of
+// the list that carry "data-search"; every word typed must be found.
+document.querySelectorAll("[data-quick-filter]").forEach((filter) => {
+  const list = filter.parentElement.querySelector("[data-quick-filter-list]");
   const input = filter.querySelector('input[type="search"]');
-  const count = filter.querySelector("[data-poll-filter-count]");
-  if (!table || !input || !count) return;
-  const fold = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const rows = [...table.querySelectorAll("tbody tr[data-search]")];
-  const empty = table.querySelector("[data-poll-filter-empty]");
-  rows.forEach((row) => {
-    row.dataset.search = fold(row.dataset.search);
+  const count = filter.querySelector("[data-quick-filter-count]");
+  if (!list || !input || !count) return;
+  const fold = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const items = [...list.querySelectorAll("[data-search]")];
+  const empty = list.querySelector("[data-quick-filter-empty]");
+  const isDates = filter.dataset.quickFilter === "dates";
+  items.forEach((item) => {
+    item.dataset.search = fold(item.dataset.search);
   });
 
   function applyFilter() {
     const terms = fold(input.value).split(/\s+/).filter(Boolean);
     let shown = 0;
-    rows.forEach((row) => {
-      row.hidden = !terms.every((term) => row.dataset.search.includes(term));
-      if (!row.hidden) shown += 1;
+    items.forEach((item) => {
+      item.hidden = !terms.every((term) => item.dataset.search.includes(term));
+      if (!item.hidden) shown += 1;
+    });
+    // Phones: a month without any date left is hidden too.
+    list.querySelectorAll(".m-month").forEach((month) => {
+      let item = month.nextElementSibling;
+      while (item?.matches("[data-search][hidden]")) item = item.nextElementSibling;
+      month.hidden = !item?.matches("[data-search]");
     });
     if (empty) empty.hidden = shown > 0;
-    count.textContent = terms.length > 0 ? t(shown > 1 ? "js_n_sur_total_affiches" : "js_n_sur_total_affiche", { n: shown, total: rows.length }) : "";
+    const text = isDates ? (shown > 1 ? "js_n_dates_sur_total" : "js_n_date_sur_total") : (shown > 1 ? "js_n_sur_total_affiches" : "js_n_sur_total_affiche");
+    count.textContent = terms.length > 0 ? t(text, { n: shown, total: items.length }) : "";
   }
 
   input.addEventListener("input", applyFilter);
   filter.hidden = false;
+  // Answering a date reloads the page: the filter typed is found again, that time only.
+  if (isDates) {
+    const key = "deizi-dates-filter";
+    try {
+      input.value = sessionStorage.getItem(key) ?? "";
+      sessionStorage.removeItem(key);
+      list.addEventListener("submit", () => sessionStorage.setItem(key, input.value));
+    } catch {
+      // Storage refused by the browser: the filter starts empty.
+    }
+    if (input.value !== "") applyFilter();
+  }
 });
 
 // Date form: the roadmap fields are folded while "Feuille de route non disponible" is checked;
