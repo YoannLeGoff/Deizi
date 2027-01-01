@@ -825,7 +825,7 @@ const DEFAULT_SITE_TAGLINE = 'L’agenda Kerlenn Pondi';
 const DEIZI_SOURCE_URL = 'https://github.com/YoannLeGoff/Deizi';
 // Version of the application, shown on the About page; its release notes are in releases/ and on
 // the releases page of the source code.
-const DEIZI_VERSION = '1.1.0';
+const DEIZI_VERSION = '1.2.0';
 const DEIZI_LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 function app_source_url(): string
