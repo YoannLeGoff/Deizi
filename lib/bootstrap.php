@@ -127,13 +127,13 @@ const HOME_HIDDEN_STATUSES = ['refused'];
 // A colour chosen in Configuration > Statuts replaces the button background; the other colours
 // are then derived from it (see app_status_palette()).
 const STATUS_DEFAULT_PALETTES = [
-    'lead' => ['bg' => '#e3d8f2', 'fg' => '#4e3778', 'accent' => '#9b7fc4', 'cell' => '#ece4f6'],
-    'pending' => ['bg' => '#ccebd1', 'fg' => '#275a35', 'accent' => '#8fc99b', 'cell' => '#e3f3e6'],
-    'confirmed' => ['bg' => '#54ed68', 'fg' => '#123d1c', 'accent' => '#24bd4a', 'cell' => '#b9ecc4'],
-    'completed' => ['bg' => '#202326', 'fg' => '#ffffff', 'accent' => '#292b2d', 'cell' => '#dcdcdc'],
-    'cancelled' => ['bg' => '#d4d7d8', 'fg' => '#3f4447', 'accent' => '#90969a', 'cell' => '#f1f1f0'],
-    'refused' => ['bg' => '#f3d3d5', 'fg' => '#7a2028', 'accent' => '#c4646c', 'cell' => '#f8e7e8'],
-    'information' => ['bg' => '#b8e3ed', 'fg' => '#07576b', 'accent' => '#087e95', 'cell' => '#cfe8ef'],
+    'lead' => ['bg' => '#e6dbf5', 'fg' => '#4e3778', 'accent' => '#9b7fc4', 'cell' => '#f0e9f9'],
+    'pending' => ['bg' => '#dcf1e2', 'fg' => '#275a35', 'accent' => '#8fc99b', 'cell' => '#e9f6ec'],
+    'confirmed' => ['bg' => '#8fd6a5', 'fg' => '#0d4527', 'accent' => '#3f9f62', 'cell' => '#b5e6c3'],
+    'completed' => ['bg' => '#0b0c0d', 'fg' => '#ffffff', 'accent' => '#10303b', 'cell' => '#dcdfdd'],
+    'cancelled' => ['bg' => '#dcdfdd', 'fg' => '#4b5d65', 'accent' => '#8d9296', 'cell' => '#f1f1f0'],
+    'refused' => ['bg' => '#f8d9d8', 'fg' => '#7a2028', 'accent' => '#c4646c', 'cell' => '#fbebea'],
+    'information' => ['bg' => '#dcedef', 'fg' => '#075f70', 'accent' => '#07708a', 'cell' => '#e3f1f3'],
 ];
 
 const ATTENDANCE_RESPONSES = [
@@ -144,6 +144,9 @@ const ATTENDANCE_RESPONSES = [
 // A member who has not answered yet: no answer is selected for them, and they are counted apart.
 const ATTENDANCE_NO_RESPONSE = 'none';
 const ATTENDANCE_NO_RESPONSE_LABEL = 'Sans réponse';
+// Filter of the agenda on phones: the dates the member can still answer (without an answer, and
+// not finished, cancelled or refused).
+const ATTENDANCE_TO_ANSWER = 'a-repondre';
 // "Mes réponses" filter of the agenda: the three answers and the dates not answered yet.
 const ATTENDANCE_FILTERS = ['present' => 'Présent', 'undecided' => 'Je ne sais pas', 'absent' => 'Absent', ATTENDANCE_NO_RESPONSE => ATTENDANCE_NO_RESPONSE_LABEL];
 
@@ -905,6 +908,42 @@ function app_site_logo_url(string $key): ?string
 {
     $logo = app_site_identity()[$key] ?? null;
     return $logo === null ? null : 'logo.php?' . http_build_query(['kind' => $key, 'v' => $logo]);
+}
+
+// White version (PNG) of a dark logo cut out on a transparent background, which would vanish on the
+// black header; null for any other image (in colours, light, with its own background), shown as it is.
+function app_white_logo(string $path): ?string
+{
+    $source = function_exists('imagecreatefromstring') ? @imagecreatefromstring((string) file_get_contents($path)) : false;
+    if ($source === false) {
+        return null;
+    }
+    imagepalettetotruecolor($source);
+    [$width, $height] = [imagesx($source), imagesy($source)];
+    $step = max(1, intdiv(max($width, $height), 200));
+    $visible = $dark = $clear = 0;
+    for ($y = 0; $y < $height; $y += $step) {
+        for ($x = 0; $x < $width; $x += $step) {
+            $color = imagecolorat($source, $x, $y);
+            // GD: 0 is opaque, 127 fully transparent.
+            $alpha = ($color >> 24) & 0x7F;
+            if ($alpha > 100) {
+                $clear++;
+            } elseif ($alpha < 30) {
+                $visible++;
+                $dark += max(($color >> 16) & 0xFF, ($color >> 8) & 0xFF, $color & 0xFF) < 90 ? 1 : 0;
+            }
+        }
+    }
+    if ($visible === 0 || $dark < 0.97 * $visible || $clear < 0.05 * ($clear + $visible)) {
+        return null;
+    }
+    imagealphablending($source, false);
+    imagesavealpha($source, true);
+    imagefilter($source, IMG_FILTER_BRIGHTNESS, 255);
+    ob_start();
+    imagepng($source);
+    return (string) ob_get_clean();
 }
 
 function app_site_title(): string
@@ -1832,8 +1871,19 @@ function app_require_roles(array $roles): array
     return $user;
 }
 
-function app_header(string $title, ?array $user = null): void
+// $mobile: header of the page on phones. 'title': short name shown instead of the site; 'back': [url,
+// label] of a page opened from another one (the navigation at the bottom then leaves); 'actions':
+// HTML of its buttons; 'class': class of <body>.
+function app_header(string $title, ?array $user = null, array $mobile = []): void
 {
+    if ($user !== null && !isset($mobile['back'])) {
+        app_mobile_nav_user($user);
+    }
+    $bodyClasses = implode(' ', array_filter([
+        $mobile['class'] ?? '',
+        isset($mobile['back']) ? 'm-has-back' : (isset($mobile['title']) ? 'm-has-title' : ''),
+        $user !== null && !isset($mobile['back']) ? 'm-has-nav' : '',
+    ]));
     header('X-Content-Type-Options: nosniff');
     if (!APP_LOCAL_EMBED) {
         header('X-Frame-Options: DENY');
@@ -1864,12 +1914,15 @@ function app_header(string $title, ?array $user = null): void
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="<?= app_escape(app_site_nickname()) ?>">
-    <meta name="theme-color" content="#f5f1e8">
+    <?php // Status bar of phones: the colour at the top of the black header, or the page without it. ?>
+    <meta name="theme-color" content="<?= app_current_user() !== null ? '#4a4e52' : '#f5f1e8' ?>">
     <title><?= app_escape($pageTitle) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= app_escape(app_asset_url('styles.css')) ?>">
+    <?php // Phones only, never in print: see lib/mobile.php. ?>
+    <link rel="stylesheet" media="screen and (max-width: 760px)" href="<?= app_escape(app_asset_url('mobile.css')) ?>">
     <?php if (($statusColorsCss = app_status_colors_css()) !== ''): ?>
     <style><?= $statusColorsCss ?></style>
     <?php endif; ?>
@@ -1879,7 +1932,7 @@ function app_header(string $title, ?array $user = null): void
     <?php endif; ?>
     <script src="<?= app_escape(app_asset_url('menu.js')) ?>" defer></script>
   </head>
-  <body>
+  <body<?= $bodyClasses !== '' ? ' class="' . app_escape($bodyClasses) . '"' : '' ?>>
     <?php if ($impersonator !== null): ?>
     <div class="impersonation-banner" role="status">
       <p>
@@ -1910,7 +1963,7 @@ function app_header(string $title, ?array $user = null): void
       <div class="app-brand">
         <a class="brand" href="index.php" aria-label="<?= app_escape($siteTitle) ?>">
           <?php if ($identity['logo'] !== null): ?>
-          <img class="brand-logo" src="<?= app_escape(app_site_logo_url('logo')) ?>" alt="">
+          <img class="brand-logo" src="<?= app_escape(app_site_logo_url('logo') . '&on=black') ?>" alt="">
           <?php else: ?>
           <span class="brand-mark" aria-hidden="true">♫</span>
           <?php endif; ?>
@@ -1921,6 +1974,14 @@ function app_header(string $title, ?array $user = null): void
             <?php endif; ?>
           </span>
         </a>
+        <?php if (isset($mobile['back'])): ?>
+        <a class="m-only m-back" href="<?= app_escape($mobile['back'][0]) ?>"><?= app_mobile_icon('back') ?><?= app_escape($mobile['back'][1]) ?></a>
+        <?php elseif (isset($mobile['title'])): ?>
+        <span class="m-only m-title"><?= app_escape($mobile['title']) ?><span class="heading-dot">.</span></span>
+        <?php endif; ?>
+        <?php if (($mobile['actions'] ?? '') !== ''): ?>
+        <div class="m-only m-header-actions"><?= $mobile['actions'] ?></div>
+        <?php endif; ?>
         <?php if ($user !== null): ?>
         <?php
         // Bell: new dates of the member's sections and changes of dates they have opened (the
@@ -1967,25 +2028,30 @@ function app_header(string $title, ?array $user = null): void
           </button>
           <?php // Large screens: icons only, the text of each entry being its alternative text and tooltip; phones: icon and text. ?>
           <nav class="account-menu-links" id="account-navigation" aria-label="<?= app_escape(__('menu_compte')) ?>">
+            <span class="m-only m-menu-title"><?= app_escape(__('mobile_menu')) ?><span class="heading-dot">.</span></span>
+            <?php // Names of the groups of the menu on phones, where mobile.css orders the entries. ?>
+            <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?><span class="m-only m-menu-group is-manage"><?= app_escape(__('gerer')) ?></span><?php endif; ?>
+            <span class="m-only m-menu-group is-browse"><?= app_escape(__('mobile_consulter')) ?></span>
+            <span class="m-only m-menu-group is-application"><?= app_escape(__('mobile_application')) ?></span>
             <span class="account-menu-user"><?= app_escape(app_user_display_name($user)) ?> · <?= app_escape(app_user_role_label($user)) ?></span>
             <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?>
-            <?= app_menu_link('manage-events.php', 'calendar-pen', __('gerer_dates')) ?>
-            <?= app_menu_link(app_matrix_tab_url(), 'grid-check', __('tableau_presence')) ?>
+            <?= app_menu_link('manage-events.php', 'calendar-pen', __('gerer_dates'), 'is-manage') ?>
+            <?= app_menu_link(app_matrix_tab_url(), 'grid-check', __('tableau_presence'), 'is-manage') ?>
             <?php endif; ?>
-            <?= app_menu_link('reporting.php', 'planning', __('vues')) ?>
-            <?= app_menu_link('trombinoscope.php', 'users', __('trombinoscope')) ?>
+            <?= app_menu_link('reporting.php', 'planning', __('vues'), 'is-browse') ?>
+            <?= app_menu_link('trombinoscope.php', 'users', __('trombinoscope'), 'is-browse') ?>
             <?php if (app_can_publish_announcements($user)): ?>
-            <?= app_menu_link('announcements.php', 'megaphone', __('annonces')) ?>
+            <?= app_menu_link('announcements.php', 'megaphone', __('annonces'), 'is-manage') ?>
             <?php endif; ?>
             <?php if (app_can_manage_logistics($user)): ?>
-            <?= app_menu_link('logistics.php', 'receipt-euro', __('logistique')) ?>
+            <?= app_menu_link('logistics.php', 'receipt-euro', __('logistique'), 'is-manage') ?>
             <?php endif; ?>
             <span class="menu-separator" aria-hidden="true"></span>
-            <?= app_menu_link('updates.php#installer', 'phone-install', __('installer_lapplication'), 'install-menu-link', ' data-install-link') ?>
+            <?= app_menu_link('updates.php#installer', 'phone-install', __('installer_lapplication'), 'install-menu-link is-application', ' data-install-link') ?>
             <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?>
-            <?= app_menu_link('settings.php', 'gear', __('configuration')) ?>
+            <?= app_menu_link('settings.php', 'gear', __('configuration'), 'is-application') ?>
             <?php endif; ?>
-            <?= app_menu_link('account.php', 'user', __('mon_compte')) ?>
+            <?= app_menu_link('account.php', 'user', __('mon_compte'), 'is-account') ?>
             <form method="post" action="logout.php">
               <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
               <button class="text-button menu-icon-link menu-logout" type="submit" data-label="<?= app_escape(__('deconnecter')) ?>"><?= app_menu_icon('logout') ?><span class="menu-label"><?= app_escape(__('deconnecter')) ?></span></button>
@@ -2135,6 +2201,7 @@ function app_footer(): void
       <?php endif; ?>
       <?= app_escape(__('deizi_logiciel_libre_sous')) ?> <a href="<?= app_escape(DEIZI_LICENSE_URL) ?>" target="_blank" rel="noopener license"><?= app_escape(__('licence_agpl')) ?></a> · <a href="<?= app_escape(app_source_url()) ?>" target="_blank" rel="noopener"><?= app_escape(__('code_source')) ?></a>
     </footer>
+    <?php if (($navUser = app_mobile_nav_user()) !== null) { app_mobile_nav($navUser); } ?>
   </body>
 </html>
 <?php
@@ -2152,3 +2219,4 @@ require __DIR__ . '/push.php';
 require __DIR__ . '/announcements.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/logistics.php';
+require __DIR__ . '/mobile.php';

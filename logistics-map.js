@@ -22,7 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
   const points = JSON.parse(element.dataset.reportMap);
-  const color = getComputedStyle(document.documentElement).getPropertyValue("--sea").trim() || "#1f6f78";
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--sea").trim() || "#07708a";
   const map = L.map(element, { scrollWheelZoom: false });
   // The tile servers of OpenStreetMap refuse requests without a Referer, which the site's
   // "Referrer-Policy: same-origin" would leave out: the tiles send the origin of the site.

@@ -13,16 +13,23 @@ if ($path === null || !is_file($path)) {
     exit;
 }
 
+// "on=black": the header, where a dark logo is shown in white.
+$white = ($_GET['on'] ?? null) === 'black' ? app_white_logo($path) : null;
+
 $types = [];
 foreach (ROADMAP_UPLOAD_TYPES as [$extension, $mime]) {
     $types[$extension] = $mime;
 }
-header('Content-Type: ' . $types[pathinfo($path, PATHINFO_EXTENSION)]);
-header('Content-Length: ' . filesize($path));
+header('Content-Type: ' . ($white !== null ? 'image/png' : $types[pathinfo($path, PATHINFO_EXTENSION)]));
+header('Content-Length: ' . ($white !== null ? strlen($white) : filesize($path)));
 header('X-Content-Type-Options: nosniff');
 header('Content-Security-Policy: default-src \'none\'');
 // The URL carries the file name (?v=…), so a new logo gets a new URL.
 header_remove('Pragma');
 header_remove('Expires');
 header('Cache-Control: public, max-age=604800');
-readfile($path);
+if ($white !== null) {
+    echo $white;
+} else {
+    readfile($path);
+}

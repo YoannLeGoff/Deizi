@@ -15,11 +15,15 @@ if (accountMenu) {
   const toggle = accountMenu.querySelector(".account-menu-toggle");
   const navigation = accountMenu.querySelector(".account-menu-links");
   const mobileQuery = window.matchMedia("(max-width: 760px)");
+  // "Menu" of the navigation at the bottom of phones.
+  const opener = document.querySelector("[data-menu-open]");
 
   function closeMenu() {
     accountMenu.classList.remove("menu-open");
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("aria-label", t("ouvrir_menu"));
+    opener?.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("m-menu-open");
   }
 
   function updateMenuMode() {
@@ -31,6 +35,14 @@ if (accountMenu) {
     const isOpen = accountMenu.classList.toggle("menu-open");
     toggle.setAttribute("aria-expanded", String(isOpen));
     toggle.setAttribute("aria-label", isOpen ? t("fermer_menu") : t("ouvrir_menu"));
+    opener?.setAttribute("aria-expanded", String(isOpen));
+    document.body.classList.toggle("m-menu-open", isOpen && mobileQuery.matches);
+  });
+
+  opener?.addEventListener("click", (event) => {
+    // The click must not reach the document, which closes the menu.
+    event.stopPropagation();
+    toggle.click();
   });
 
   navigation.addEventListener("click", (event) => {
@@ -44,7 +56,7 @@ if (accountMenu) {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && accountMenu.classList.contains("menu-open")) {
       closeMenu();
-      toggle.focus();
+      (mobileQuery.matches && opener ? opener : toggle).focus();
     }
   });
 
@@ -190,6 +202,39 @@ if (printTitle) {
 document.querySelectorAll("[data-print]").forEach((button) => {
   button.addEventListener("click", () => window.print());
 });
+// "PDF" of a date on phones: its link opens the roadmap tab, which then prints itself.
+if (window.location.hash === "#imprimer" && document.querySelector("[data-print]")) {
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  window.addEventListener("load", () => window.print());
+}
+
+// Phones: blocks opened by a button (contacts, change of answer), answer of a date in the agenda,
+// and long comments.
+document.querySelectorAll("[data-m-toggle]").forEach((button) => {
+  const panel = document.getElementById(button.dataset.mToggle);
+  button.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+});
+document.querySelectorAll("[data-m-answer]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const isOpen = button.closest(".event-card").classList.toggle("m-answering");
+    button.setAttribute("aria-expanded", String(isOpen));
+  });
+});
+document.querySelectorAll("[data-m-unfold]").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.getElementById(button.dataset.mUnfold).classList.remove("is-folded");
+    button.remove();
+  });
+});
+// Announcement form on phones: the text right under the title, out of the folded options.
+if (window.matchMedia("(max-width: 760px)").matches) {
+  const text = document.getElementById("announcement-body");
+  const title = document.getElementById("announcement-title");
+  if (text && title) title.after(document.querySelector('label[for="announcement-body"]'), text);
+}
 
 // Detailed poll table: printed alone, in portrait (see "is-printing-poll-detail" in styles.css).
 document.querySelectorAll("[data-print-poll-detail]").forEach((button) => {
