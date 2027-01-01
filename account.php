@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 // "Mon compte": every member changes their own login and password (current password required).
 // A change of login goes to the history of entries; a change of password logs the other devices
-// kept logged in ("Rester connecté") out, this one staying logged in.
+// kept logged in ("Rester connecté") out, this one staying logged in. Tabs (?onglet=): "profil",
+// photo and nickname; "langue"; "connexion", login and password; "frais", links to the mileage
+// expenses, for whoever has some.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
 // An administrator acting as a member does not change the member's password.
@@ -56,10 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'usern
     if ($error !== null) {
         usleep(800000);
         app_flash($error, 'error');
-        app_redirect('account.php');
+        app_redirect('account.php?onglet=connexion');
     }
     app_flash(__('votre_identifiant_maintenant_name_utilisez_vous', ['name' => $newUsername]));
-    app_redirect('account.php');
+    app_redirect('account.php?onglet=connexion');
 }
 
 // Nickname of the member ("Pseudo"), the name shown to the others; "" goes back to the first name
@@ -89,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'langu
         unset($account);
         return $users;
     });
-    app_redirect('account.php');
+    app_redirect('account.php?onglet=langue');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -131,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Slows down repeated guesses of the current password.
         usleep(800000);
         app_flash($error, 'error');
-        app_redirect('account.php');
+        app_redirect('account.php?onglet=connexion');
     }
     // Every "Rester connecté" of the account ends; this device keeps it if it had one.
     $remembered = is_string($_COOKIE[REMEMBER_COOKIE] ?? null);
@@ -141,8 +143,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     session_regenerate_id(true);
     app_flash(__('votre_mot_passe_ete_change_vos'));
-    app_redirect('account.php');
+    app_redirect('account.php?onglet=connexion');
 }
+
+// Mileage expenses: declarants, and former ones who still have data (mileage-profile.php).
+$mileageDeclares = app_can_declare_mileage($user);
+$tabs = ['profil' => __('compte_onglet_profil'), 'langue' => __('langue'), 'connexion' => __('compte_onglet_connexion')];
+if ($mileageDeclares || app_mileage_member_data(read_json_file(app_data_path('mileage.json')), (string) $user['id']) !== null) {
+    $tabs['frais'] = __('mileage_frais');
+}
+$tab = is_string($_GET['onglet'] ?? null) && isset($tabs[$_GET['onglet']]) ? $_GET['onglet'] : 'profil';
 
 app_header('Mon compte', $user);
 ?>
@@ -157,28 +167,17 @@ app_header('Mon compte', $user);
           </div>
         </div>
 
-        <section class="management-panel account-self" aria-labelledby="account-identity-title">
+        <nav class="detail-tabs" aria-label="<?= app_escape(__('mon_compte')) ?>">
+          <?php foreach ($tabs as $name => $label): ?>
+          <a class="detail-tab" href="account.php?onglet=<?= $name ?>"<?= $tab === $name ? ' aria-current="page"' : '' ?>><?= app_escape($label) ?></a>
+          <?php endforeach; ?>
+        </nav>
+
+        <?php if ($tab === 'profil'): ?>
+        <section class="management-panel detail-panel has-tabs account-self" aria-labelledby="account-identity-title">
           <h2 class="detail-heading" id="account-identity-title"><?= app_escape(app_user_display_name($user)) ?></h2>
           <p class="muted-copy"><?= app_escape(app_user_role_label($user)) ?> · <?= app_escape(app_describe_sections(app_user_sections($user))) ?></p>
           <p class="muted-copy"><?= app_escape(__('votre_role_vos_sections_sont_geres')) ?></p>
-        </section>
-
-        <section class="management-panel account-self" aria-labelledby="account-language-title">
-          <h2 class="detail-heading" id="account-language-title"><?= app_escape(__('langue')) ?></h2>
-          <form method="post" action="account.php" class="form-stack account-password-form">
-            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
-            <input type="hidden" name="action" value="language">
-            <label for="account-language"><?= app_escape(__('langue_lapplication')) ?></label>
-            <select id="account-language" name="language">
-              <option value=""><?= app_escape(__('langue_site_language', ['language' => app_languages()[app_site_language()]])) ?></option>
-              <?php foreach (app_languages() as $code => $name): ?>
-              <option value="<?= $code ?>" lang="<?= $code ?>"<?= ($user['language'] ?? '') === $code ? ' selected' : '' ?>><?= app_escape($name) ?></option>
-              <?php endforeach; ?>
-            </select>
-            <div class="form-actions">
-              <button class="primary-button" type="submit"><?= app_escape(__('enregistrer')) ?></button>
-            </div>
-          </form>
         </section>
 
         <?php app_photo_panel($user, $user, 'account.php', __('ma_photo')); ?>
@@ -197,19 +196,27 @@ app_header('Mon compte', $user);
           </form>
         </section>
 
-        <?php // Mileage expenses: declarants, and former ones who still have data (mileage-profile.php). ?>
-        <?php $mileageDeclares = app_can_declare_mileage($user); ?>
-        <?php if ($mileageDeclares || app_mileage_member_data(read_json_file(app_data_path('mileage.json')), (string) $user['id']) !== null): ?>
-        <section class="management-panel account-self" id="mileage" aria-labelledby="account-mileage-title">
-          <h2 class="detail-heading" id="account-mileage-title"><?= app_escape(__('mileage_mes_frais')) ?></h2>
-          <div class="form-actions">
-            <a class="secondary-button" href="mileage-profile.php"><?= app_escape($mileageDeclares ? __('mileage_ville_vehicules') : __('mileage_mes_donnees')) ?></a>
-            <?php if ($mileageDeclares): ?><a class="secondary-button" href="mileage.php"><?= app_escape(__('mileage_ouvrir_declaration')) ?></a><?php endif; ?>
-          </div>
+        <?php elseif ($tab === 'langue'): ?>
+        <section class="management-panel detail-panel has-tabs account-self" aria-labelledby="account-language-title">
+          <h2 class="detail-heading" id="account-language-title"><?= app_escape(__('langue')) ?></h2>
+          <form method="post" action="account.php" class="form-stack account-password-form">
+            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
+            <input type="hidden" name="action" value="language">
+            <label for="account-language"><?= app_escape(__('langue_lapplication')) ?></label>
+            <select id="account-language" name="language">
+              <option value=""><?= app_escape(__('langue_site_language', ['language' => app_languages()[app_site_language()]])) ?></option>
+              <?php foreach (app_languages() as $code => $name): ?>
+              <option value="<?= $code ?>" lang="<?= $code ?>"<?= ($user['language'] ?? '') === $code ? ' selected' : '' ?>><?= app_escape($name) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <div class="form-actions">
+              <button class="primary-button" type="submit"><?= app_escape(__('enregistrer')) ?></button>
+            </div>
+          </form>
         </section>
-        <?php endif; ?>
 
-        <section class="management-panel account-self" aria-labelledby="account-username-title">
+        <?php elseif ($tab === 'connexion'): ?>
+        <section class="management-panel detail-panel has-tabs account-self" aria-labelledby="account-username-title">
           <h2 class="detail-heading" id="account-username-title"><?= app_escape(__('changer_mon_identifiant')) ?></h2>
           <?php if ($impersonating): ?>
           <p class="muted-copy"><?= app_escape(__('vous_agissez_tant_ce_membre_identifiant')) ?></p>
@@ -264,5 +271,15 @@ app_header('Mon compte', $user);
           </form>
           <?php endif; ?>
         </section>
+
+        <?php else: ?>
+        <section class="management-panel detail-panel has-tabs account-self" id="mileage" aria-labelledby="account-mileage-title">
+          <h2 class="detail-heading" id="account-mileage-title"><?= app_escape(__('mileage_mes_frais')) ?></h2>
+          <div class="form-actions">
+            <a class="secondary-button" href="mileage-profile.php"><?= app_escape($mileageDeclares ? __('mileage_ville_vehicules') : __('mileage_mes_donnees')) ?></a>
+            <?php if ($mileageDeclares): ?><a class="secondary-button" href="mileage.php"><?= app_escape(__('mileage_ouvrir_declaration')) ?></a><?php endif; ?>
+          </div>
+        </section>
+        <?php endif; ?>
       </section>
 <?php app_footer(); ?>

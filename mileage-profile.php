@@ -71,7 +71,7 @@ app_header(__('mileage_mes_frais'), $user);
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(mb_strtoupper(__('mon_compte'))) ?></p>
-          <?php app_page_links([[__('mon_compte'), 'account.php'], ['Retour à l’agenda', 'index.php']]); ?>
+          <?php app_page_links([[__('mon_compte'), 'account.php?onglet=frais'], ['Retour à l’agenda', 'index.php']]); ?>
         </div>
         <div class="section-heading">
           <div>
