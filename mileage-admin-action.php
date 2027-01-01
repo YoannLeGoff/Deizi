@@ -45,6 +45,9 @@ if (in_array($action, ['accept', 'return', 'exclude_trip', 'set_accounted'], tru
         http_response_code(403);
         exit(__('mileage_controle_soi_meme'));
     }
+    if (app_mileage_is_archived($declaration, new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))) {
+        $fail(__('mileage_archive_figee'), $tabUrl('archives') . '&id=' . rawurlencode($id));
+    }
     $url = $tabUrl('declarations') . '&id=' . rawurlencode($id);
     $reason = app_clean_line($_POST['reason'] ?? '', 500);
     $eventId = is_string($_POST['event_id'] ?? null) ? $_POST['event_id'] : '';
@@ -129,7 +132,9 @@ if ($action === 'export') {
         http_response_code(400);
         exit(__('demande_invalide_phrase'));
     }
-    $rows = app_mileage_export_rows(array_filter(app_mileage_read()['declarations'], static fn (array $declaration): bool => $declaration['year'] === $year), $kind);
+    $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+    $current = array_filter(app_mileage_read()['declarations'], static fn (array $declaration): bool => $declaration['year'] === $year && !app_mileage_is_archived($declaration, $today));
+    $rows = app_mileage_export_rows($current, $kind);
     if ($rows === []) {
         $fail(__('mileage_export_vide', ['year' => $year]), $tabUrl('declarations'));
     }

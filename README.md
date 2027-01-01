@@ -182,7 +182,7 @@ Les montants se saisissent en euros (« 1250,50 » ou « 1 250,50 ») et sont en
 
 ## Frais kilométriques (en cours)
 
-La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Dans un premier temps, seuls les logisticiens et les administrateurs déclarent leurs trajets ; les archives restent à venir (`specs/001-abandon-frais-km/`).
+La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Dans un premier temps, seuls les logisticiens et les administrateurs déclarent leurs trajets (`specs/001-abandon-frais-km/`).
 
 - **Éligibilité des dates** : une case « Éligible » par date, directement sur la liste, à cocher ou décocher puis à enregistrer. Le formulaire de la date garde les trois états (À décider, Éligible, Non éligible ; clé `mileage` de `data/events.json`) ; une date à décider apparaît non cochée. Retirer l'éligibilité d'une date déjà utilisée par une déclaration demande une confirmation.
 - **Barèmes** : tableaux officiels des voitures, motos et cyclomoteurs. Un barème en préparation ne sert à aucun calcul ; celui d'une année précédente peut être copié.
@@ -206,6 +206,10 @@ L'onglet **Déclarations** sert à contrôler celles des autres, jamais la sienn
 Dès la transmission, le membre et les contrôleurs peuvent imprimer un **récapitulatif** (`mileage-print.php`) : trajets, montants, renonciation et zone de signature. Il est dans la langue du site et ne vaut pas reçu fiscal.
 
 Deux **exports CSV** par année, sous la liste des déclarations, reprennent celles qui sont acceptées : les trajets (un par ligne, sans ceux qui sont écartés) et la comptabilité (par membre : date de renonciation, montant, date de comptabilisation).
+
+L'onglet **Archives** garde les déclarations acceptées et comptabilisées, une fois finie l'année de leur dernière étape (renonciation, acceptation ou comptabilisation). Elles quittent alors la liste et les exports, et ne changent plus ; une déclaration non comptabilisée reste dans la liste. On les cherche par membre ou par année, et chaque ouverture par un contrôleur est notée au journal d'audit. Le membre garde l'accès aux siennes.
+
+Les suppressions sont **automatiques**, au plus une fois par jour, à l'ouverture d'une page des frais kilométriques : les déclarations non acceptées après la fin de l'année suivant celle des trajets, les acceptées à la fin de la durée de conservation, comptée depuis l'acceptation. Elles sont définitives et notées au journal d'audit, sans le nom des membres.
 
 Les données sont dans `data/mileage.json` et les règles dans `lib/mileage.php`, vérifiées par `php tools/mileage-check.php`.
 

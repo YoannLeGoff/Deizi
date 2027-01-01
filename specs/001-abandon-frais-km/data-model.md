@@ -80,4 +80,5 @@ Un administrateur agissant en tant qu'un membre ne peut ni transmettre, ni contr
 
 - Suppression du compte : profil et déclarations non acceptées effacés ; déclarations acceptées conservées avec leur copie figée.
 - Non acceptées : supprimées à la fin de l'année suivant celle des trajets.
-- Acceptées : archivées après l'année de la renonciation, supprimées à la fin de la durée réglée.
+- Acceptées : archivées une fois comptabilisées et finie l'année de leur dernière étape (renonciation, acceptation, comptabilisation), pour ne pas quitter la liste avant d'être traitées ; supprimées à la fin de la durée réglée, comptée depuis l'acceptation (depuis le reçu dans la seconde livraison).
+- `purged_on` : jour de la dernière vérification.

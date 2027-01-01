@@ -8,6 +8,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
 $timezone = new DateTimeZone('Europe/Paris');
 $today = new DateTimeImmutable('today', $timezone);
+app_mileage_daily_purge();
 $data = app_mileage_read();
 $years = app_mileage_declaration_years($data, $user, $today);
 if ($years === []) {

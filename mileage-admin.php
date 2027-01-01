@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 // "Frais kilométriques" (logisticians and administrators): what a year needs before expenses can be
 // declared. Tabs (?onglet=): "eligibilite", the dates that count; "declarations", those of the
-// members, to control one by one (&id=); "baremes", the scale of the year;
+// members, to control one by one (&id=); "baremes", the scale of the year; "archives", the accepted
+// declarations of the closed years, found by member (&membre=) or year, each reading being recorded;
 // "reglages", headquarters, deadline, missions, and the opening confirmed by an administrator.
 // Changes are made by mileage-admin-action.php.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_roles(LOGISTICS_ROLES);
+app_mileage_daily_purge();
 
 $tab = is_string($_GET['onglet'] ?? null) && isset(MILEAGE_TABS[$_GET['onglet']]) ? $_GET['onglet'] : 'eligibilite';
 $year = filter_var($_GET['annee'] ?? null, FILTER_VALIDATE_INT);
@@ -27,14 +29,19 @@ $hidden = static function (string $action, ?int $revision = null) use ($year): v
 <?php
 };
 $formatDate = static fn (string $date): string => app_parse_date($date)?->format('d/m/Y') ?? '';
-$yearDeclarations = array_filter($data['declarations'], static fn (array $declaration): bool => $declaration['year'] === $year);
+$today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+$archives = array_filter($data['declarations'], static fn (array $declaration): bool => app_mileage_is_archived($declaration, $today));
+$yearDeclarations = array_filter(array_diff_key($data['declarations'], $archives), static fn (array $declaration): bool => $declaration['year'] === $year);
 $toReview = count(array_filter($yearDeclarations, static fn (array $declaration): bool => $declaration['status'] === 'submitted'));
 $reviewed = null;
-if ($tab === 'declarations' && isset($_GET['id'])) {
-    $reviewed = is_string($_GET['id']) ? $yearDeclarations[$_GET['id']] ?? null : null;
+if (in_array($tab, ['declarations', 'archives'], true) && isset($_GET['id'])) {
+    $reviewed = is_string($_GET['id']) ? ($tab === 'archives' ? $archives : $yearDeclarations)[$_GET['id']] ?? null : null;
     if ($reviewed === null) {
         http_response_code(404);
         exit(__('demande_invalide_phrase'));
+    }
+    if ($tab === 'archives' && $reviewed['user_id'] !== (string) $user['id']) {
+        app_attendance_log_append([app_mileage_log_entry('archive', $reviewed['year'], $reviewed['snapshot']['member'] ?? null, $user, app_impersonator())]);
     }
 }
 
@@ -51,11 +58,13 @@ app_header('Frais kilométriques', $user);
           </div>
         </div>
 
+        <?php if ($tab !== 'archives'): ?>
         <nav class="mileage-year" aria-label="<?= app_escape(__('mileage_annee')) ?>">
           <a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $year - 1)) ?>"><span aria-hidden="true">←</span> <?= $year - 1 ?></a>
           <span aria-current="true"><?= app_escape(__('mileage_annee')) ?> <?= $year ?></span>
           <a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $year + 1)) ?>"><?= $year + 1 ?> <span aria-hidden="true">→</span></a>
         </nav>
+        <?php endif; ?>
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('mileage_frais')) ?>">
           <?php foreach (MILEAGE_TABS as $name => $label): ?>
@@ -179,11 +188,10 @@ app_header('Frais kilométriques', $user);
           <?php endif; ?>
         </section>
 
-        <?php elseif ($tab === 'declarations'): ?>
+        <?php elseif ($tab === 'declarations' || $tab === 'archives'): ?>
         <?php
             $accounts = array_column(array_filter(read_json_file(app_data_path('users.json')), 'is_array'), null, 'id');
             $events = read_json_file(app_data_path('events.json'));
-            $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
             $formatTime = static fn (mixed $time): string => is_string($time) && ($moment = date_create_immutable($time)) !== false ? $moment->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i') : '';
             // The name signed, otherwise that of the account.
             $nameOf = static function (array $declaration) use ($accounts): string {
@@ -207,10 +215,11 @@ app_header('Frais kilométriques', $user);
             $snapshotMember = $reviewed['snapshot']['member'] ?? null;
         ?>
         <section class="management-panel detail-panel has-tabs">
-          <p><a class="page-switch" href="<?= app_escape($tabUrl('declarations', $year)) ?>"><span aria-hidden="true">←</span> <?= app_escape(__('mileage_toutes_declarations')) ?></a></p>
+          <p><a class="page-switch" href="<?= app_escape($tabUrl($tab, $year)) ?>"><span aria-hidden="true">←</span> <?= app_escape($tab === 'archives' ? __('mileage_archives_retour') : __('mileage_toutes_declarations')) ?></a></p>
           <h2 class="detail-heading"><?= app_escape($nameOf($reviewed)) ?> <span class="status-badge status-badge-<?= $badges[$status] ?>"><?= app_escape(app_label(MILEAGE_STATUS_LABELS[$status])) ?></span></h2>
           <?php if (($review['reason'] ?? '') !== ''): ?><p class="mileage-alert"><?= app_escape(__('mileage_renvoyee_par', ['name' => (string) ($review['by'] ?? ''), 'time' => $formatTime($review['at'] ?? null)]) . ' ' . $review['reason']) ?></p><?php endif; ?>
           <?php if ($status === 'accepted'): ?><p class="muted-copy"><?= app_escape(__('mileage_acceptee_par', ['name' => (string) ($review['by'] ?? ''), 'time' => $formatTime($review['at'] ?? null)])) ?></p><?php endif; ?>
+          <?php if ($tab === 'archives'): ?><p class="muted-copy"><?= app_escape(__('mileage_comptabilise_le') . ' ' . $formatDate($reviewed['accounted_on'])) ?></p><?php endif; ?>
           <?php if (!in_array($status, ['submitted', 'accepted'], true) || $reviewed['snapshot'] === null): ?>
           <p class="muted-copy"><?= app_escape(__('mileage_chez_le_membre')) ?></p>
           <?php else: ?>
@@ -244,7 +253,8 @@ app_header('Frais kilométriques', $user);
           <?php endif; ?>
         </section>
 
-        <?php if (($controls || $status === 'accepted') && !$canReview): ?>
+        <?php if ($tab === 'archives'): // Read only. ?>
+        <?php elseif (($controls || $status === 'accepted') && !$canReview): ?>
         <section class="management-panel"><p class="muted-copy"><?= app_escape(__('mileage_controle_soi_meme')) ?></p></section>
         <?php elseif ($controls): ?>
         <section class="management-panel" aria-labelledby="mileage-accept-title">
@@ -283,6 +293,67 @@ app_header('Frais kilométriques', $user);
           </form>
         </section>
         <?php endif; ?>
+
+        <?php elseif ($tab === 'archives'): ?>
+        <?php
+            // Nothing is listed before a search: an archive is opened for a precise need.
+            $searched = isset($_GET['membre']);
+            $filterMember = app_clean_line($_GET['membre'] ?? '', 100);
+            $archiveYears = array_values(array_unique(array_column($archives, 'year')));
+            rsort($archiveYears);
+            $filterYear = $searched && in_array((int) ($_GET['annee'] ?? 0), $archiveYears, true) ? (int) $_GET['annee'] : null;
+            $found = $filterMember === '' && $filterYear === null ? [] : array_filter($archives, static fn (array $declaration): bool => ($filterYear === null || $declaration['year'] === $filterYear)
+                && ($filterMember === '' || str_contains(app_ascii($nameOf($declaration) . ' ' . ($declaration['snapshot']['member']['username'] ?? '')), app_ascii($filterMember))));
+            uasort($found, static fn (array $a, array $b): int => [-$a['year'], app_ascii($nameOf($a))] <=> [-$b['year'], app_ascii($nameOf($b))]);
+        ?>
+        <section class="management-panel detail-panel has-tabs">
+          <p class="muted-copy"><?= app_escape(__('mileage_archives_aide')) ?></p>
+          <?php if ($archives === []): ?>
+          <p><?= app_escape(__('mileage_archives_vides')) ?></p>
+          <?php else: ?>
+          <form method="get" action="mileage-admin.php" class="log-filters">
+            <input type="hidden" name="onglet" value="archives">
+            <div>
+              <label for="mileage-archive-member"><?= app_escape(__('membre')) ?></label>
+              <input id="mileage-archive-member" name="membre" maxlength="100" value="<?= app_escape($filterMember) ?>">
+            </div>
+            <div>
+              <label for="mileage-archive-year"><?= app_escape(__('mileage_export_annee')) ?></label>
+              <select id="mileage-archive-year" name="annee">
+                <option value=""><?= app_escape(__('mileage_toutes_annees')) ?></option>
+                <?php foreach ($archiveYears as $option): ?><option value="<?= $option ?>"<?= $option === $filterYear ? ' selected' : '' ?>><?= $option ?></option><?php endforeach; ?>
+              </select>
+            </div>
+            <div class="form-actions"><button class="primary-button compact-button" type="submit"><?= app_escape(__('rechercher')) ?></button></div>
+          </form>
+          <?php if ($searched && $filterMember === '' && $filterYear === null): ?>
+          <p class="mileage-alert"><?= app_escape(__('mileage_archives_critere')) ?></p>
+          <?php elseif ($searched && $found === []): ?>
+          <p class="muted-copy"><?= app_escape(__('mileage_aucune_declaration')) ?></p>
+          <?php elseif ($found !== []): ?>
+          <div class="log-scroll">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th scope="col"><?= app_escape(__('membre')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_export_annee')) ?></th>
+                  <th scope="col"><?= app_escape(__('mileage_conservee_jusquau')) ?></th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($found as $declaration): ?>
+                <tr>
+                  <td><a class="log-event-link" href="<?= app_escape($tabUrl('archives', $declaration['year']) . '&id=' . rawurlencode($declaration['id'])) ?>"><?= app_escape($nameOf($declaration)) ?></a></td>
+                  <td><?= $declaration['year'] ?></td>
+                  <td><?= app_escape($formatDate((string) app_mileage_kept_until($declaration, $settings['retention_years'])) ?: '—') ?></td>
+                </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+          <?php endif; ?>
+          <?php endif; ?>
+        </section>
 
         <?php else: ?>
         <?php

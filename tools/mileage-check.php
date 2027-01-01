@@ -302,6 +302,22 @@ $check('export: accounting', [['Anna Le Gall', 2026, '30/12/2026', '77,41', '15/
 $check('export: without the trip set aside', [['4,66'], '4,66'], [array_column(app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'trips'), 13), app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'accounting')[0][3]]);
 $check('export: nothing that is not accepted', [[], []], [app_mileage_export_rows([$submitted, ['status' => 'returned'] + $submitted], 'trips'), app_mileage_export_rows([$submitted], 'accounting')]);
 
+// Archives, then deletion when due.
+$day = static fn (string $date): DateTimeImmutable => new DateTimeImmutable($date, new DateTimeZone('Europe/Paris'));
+$closed = ['review' => ['at' => '2027-01-20T10:00:00+01:00']] + $accepted;
+$archived = static fn (array $declaration, string $date): bool => app_mileage_is_archived($declaration, $day($date));
+$check('archived once the year of the last step is over', [false, true], [$archived($closed, '2027-12-31'), $archived($closed, '2028-01-01')]);
+$check('not accounted for: stays in the list', false, $archived(['accounted_on' => null] + $closed, '2030-01-01'));
+$check('not accepted: never archived', false, $archived(['status' => 'submitted'] + $closed, '2030-01-01'));
+$kept = static fn (array $declarations, string $date, array $settings = []): array => array_column(app_mileage_purge(['declarations' => $declarations, 'settings' => $settings], $day($date))[0]['declarations'], 'id');
+$pending = array_map(static fn (string $status): array => ['id' => $status, 'status' => $status] + $submitted, ['draft', 'submitted', 'returned']);
+$check('not accepted: kept to the end of the next year', [['draft', 'submitted', 'returned'], []], [$kept($pending, '2027-12-31'), $kept($pending, '2028-01-01')]);
+$check('accepted: six years', [['d1'], []], [$kept([$closed], '2033-01-20'), $kept([$closed], '2033-01-21')]);
+$check('accepted: longer retention', [['d1'], []], [$kept([$closed], '2037-01-20', ['retention_years' => 10]), $kept([$closed], '2037-01-21', ['retention_years' => 10])]);
+$check('retention never under six years', ['d1'], $kept([$closed], '2030-01-01', ['retention_years' => 1]));
+$check('kept when the date is unknown', ['d1', 'd1', 'd1'], $kept([['review' => null] + $closed, ['receipt' => ['number' => 1]] + $closed, ['status' => '?'] + $closed], '2099-01-01'));
+$check('years deleted, rest untouched', [[1 => 'x'], [2026]], [array_filter(app_mileage_purge(['declarations' => [$pending[0], 'y', 'x']], $day('2028-01-01'))[0]['declarations'], static fn (mixed $entry): bool => $entry === 'x'), app_mileage_purge(['declarations' => [$pending[0], 'y', 'x']], $day('2028-01-01'))[1]]);
+
 // Dates without a location (data-cleanse.php).
 $check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
     ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],

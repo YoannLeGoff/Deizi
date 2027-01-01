@@ -6,6 +6,7 @@ declare(strict_types=1);
 // of role. The declaration itself is mileage.php.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();
+app_mileage_daily_purge();
 // Nobody changes this information for someone else.
 $impersonating = app_impersonator() !== null;
 $mileageRaw = read_json_file(app_data_path('mileage.json'));

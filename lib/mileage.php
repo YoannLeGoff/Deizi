@@ -28,7 +28,7 @@ const MILEAGE_SCALE_MAX_JUMP = 10;
 // Eligibility of a date ("mileage" in events.json; absent = to decide).
 const MILEAGE_ELIGIBILITY = ['undecided' => 'À décider', 'eligible' => 'Éligible', 'not_eligible' => 'Non éligible'];
 // Tabs of mileage-admin.php.
-const MILEAGE_TABS = ['eligibilite' => 'Éligibilité des dates', 'declarations' => 'Déclarations', 'baremes' => 'Barèmes', 'reglages' => 'Réglages'];
+const MILEAGE_TABS = ['eligibilite' => 'Éligibilité des dates', 'declarations' => 'Déclarations', 'baremes' => 'Barèmes', 'archives' => 'Archives', 'reglages' => 'Réglages'];
 const MILEAGE_DECLARATION_STATUSES = ['draft', 'submitted', 'returned', 'accepted'];
 const MILEAGE_MODES = ['car', 'bus', 'none'];
 const MILEAGE_DIRECTIONS = ['round', 'out', 'back'];
@@ -44,6 +44,7 @@ const MILEAGE_LOG_ACTIONS = [
     'exclude' => 'Trajet écarté d’une déclaration de frais',
     'account' => 'Abandon de frais comptabilisé',
     'archive' => 'Déclaration de frais archivée consultée',
+    'purge' => 'Déclarations de frais supprimées à échéance',
     'scale' => 'Barème kilométrique modifié',
     'settings' => 'Réglages des frais kilométriques modifiés',
 ];
@@ -736,6 +737,77 @@ function app_mileage_erase_member(array $raw, string $userId): array
             || ($declaration['user_id'] ?? null) !== $userId || ($declaration['status'] ?? null) !== 'draft'));
     }
     return $raw;
+}
+
+// --- Archives and deletion when due (FR-052 to FR-054) ---
+
+// Whether an accepted declaration left the current lists: accounted for, and the year of its last
+// step (waiver, acceptance, accounting) is over. Until it is accounted for, something remains to do.
+function app_mileage_is_archived(array $declaration, DateTimeImmutable $today): bool
+{
+    if ($declaration['status'] !== 'accepted' || $declaration['accounted_on'] === null) {
+        return false;
+    }
+    $years = array_map(static fn (mixed $date): int => is_string($date) ? (int) substr($date, 0, 4) : 0, [
+        $declaration['waiver']['at'] ?? null, $declaration['review']['at'] ?? null, $declaration['accounted_on'],
+    ]);
+    return max($declaration['year'], ...$years) < (int) $today->format('Y');
+}
+
+// Last day (Y-m-d) a declaration is kept: the end of the year after the trips, or for an accepted
+// one $retentionYears after the acceptance. Null when it cannot be told: it is then kept.
+function app_mileage_kept_until(array $declaration, int $retentionYears): ?string
+{
+    if ($declaration['status'] !== 'accepted') {
+        return ($declaration['year'] + 1) . '-12-31';
+    }
+    // With a receipt, the period starts from the receipt, whose format is not defined yet.
+    $accepted = app_parse_date(substr((string) ($declaration['review']['at'] ?? ''), 0, 10));
+    return $accepted === null || $declaration['receipt'] !== null ? null
+        : $accepted->modify('+' . max($retentionYears, MILEAGE_MIN_RETENTION_YEARS) . ' years')->format('Y-m-d');
+}
+
+// [$raw without the declarations no longer kept, their years]. What cannot be read stays as it is.
+function app_mileage_purge(array $raw, DateTimeImmutable $today): array
+{
+    $retentionYears = app_mileage_normalize_settings($raw['settings'] ?? null)['retention_years'];
+    $years = [];
+    foreach (is_array($raw['declarations'] ?? null) ? $raw['declarations'] : [] as $index => $stored) {
+        $declaration = is_array($stored) && in_array($stored['status'] ?? null, MILEAGE_DECLARATION_STATUSES, true) ? app_mileage_normalize_declaration($stored) : null;
+        $until = $declaration !== null ? app_mileage_kept_until($declaration, $retentionYears) : null;
+        if ($until !== null && $today->format('Y-m-d') > $until) {
+            unset($raw['declarations'][$index]);
+            $years[] = $declaration['year'];
+        }
+    }
+    if ($years !== []) {
+        $raw['declarations'] = array_values($raw['declarations']);
+    }
+    return [$raw, $years];
+}
+
+// At most once a day, when a page of the feature opens: the hosting may have no scheduled task.
+function app_mileage_daily_purge(): void
+{
+    $path = app_data_path('mileage.json');
+    $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+    $day = $today->format('Y-m-d');
+    $stored = read_json_file($path);
+    if ($stored === [] || ($stored['purged_on'] ?? null) === $day) {
+        return;
+    }
+    update_json_file($path, static function (array $raw) use ($today, $day): array {
+        if (($raw['purged_on'] ?? null) === $day) {
+            return $raw;
+        }
+        [$raw, $years] = app_mileage_purge($raw, $today);
+        // One entry per year, without the members: their data is what goes away.
+        app_attendance_log_append(array_map(
+            static fn (int $year): array => app_mileage_log_entry('purge', $year, null, ['id' => '', 'username' => 'Deizi']),
+            array_values(array_unique($years))
+        ));
+        return ['purged_on' => $day] + $raw;
+    });
 }
 
 // Checks a town typed by a member: [town or null, error, notice]. $current is the town it replaces,

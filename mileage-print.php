@@ -14,6 +14,10 @@ if ($declaration === null || app_impersonator() !== null || !app_mileage_can_pri
 }
 $isOwn = $declaration['user_id'] === (string) $user['id'];
 $year = $declaration['year'];
+$isArchived = app_mileage_is_archived($declaration, new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')));
+if ($isArchived && !$isOwn) {
+    app_attendance_log_append([app_mileage_log_entry('archive', $year, $declaration['snapshot']['member'], $user)]);
+}
 $snapshot = $declaration['snapshot'];
 $member = $snapshot['member'];
 $scale = $snapshot['scale'];
@@ -27,7 +31,7 @@ app_header(__('mileage_recapitulatif'), $user);
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(mb_strtoupper(__('mileage_frais'))) ?></p>
-          <?php app_page_links([[__('mileage_retour_declaration'), $isOwn ? 'mileage.php?annee=' . $year : 'mileage-admin.php?onglet=declarations&annee=' . $year . '&id=' . rawurlencode($declaration['id'])]]); ?>
+          <?php app_page_links([[__('mileage_retour_declaration'), $isOwn ? 'mileage.php?annee=' . $year : 'mileage-admin.php?onglet=' . ($isArchived ? 'archives' : 'declarations') . '&annee=' . $year . '&id=' . rawurlencode($declaration['id'])]]); ?>
         </div>
         <div class="section-heading">
           <div>
