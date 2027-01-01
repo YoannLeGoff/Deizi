@@ -10,6 +10,8 @@
 
 **Décision du 2027-01-01** : les déclarations suivent finalement l'**année civile** (1er janvier au 31 décembre), et non la saison. Cette décision remplace la dernière phrase de la demande initiale.
 
+**Décision du 2027-01-01 (ouverture progressive)** : dans un premier temps, seuls les logisticiens et les administrateurs disposent du widget « Déclaration fiscale » dans leur interface, en complément de l'interface d'administration (FR-060 à FR-062). Dans ce document, « membre » désigne la personne qui déclare ses propres trajets ; pendant cette phase, c'est donc toujours un logisticien ou un administrateur.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Déclarer ses trajets de l'année (Priority: P1)
@@ -36,6 +38,10 @@ Un membre ouvre sa déclaration pour une année civile. Il y trouve une premièr
 12. **Given** une distance de 30 km entre le départ et l'arrivée, **When** le membre choisit « A/R », puis « A » ou « R », **Then** 60 km sont comptés, puis 30 km.
 13. **Given** une date « À déclarer » sans mode de déplacement, **When** le membre transmet sa déclaration, **Then** la transmission est bloquée et la date est signalée.
 14. **Given** une date du 20 décembre 2026 et une autre du 10 janvier 2027, de la même saison, **When** le membre ouvre sa déclaration 2026, **Then** seule la première y figure ; la seconde relève de la déclaration 2027.
+15. **Given** un trajet retenu sans mission bénévole précisée, **When** le membre transmet, **Then** la transmission est bloquée et le trajet est signalé.
+16. **Given** une déclaration 2027 non transmise, **When** le 31 décembre 2027 est passé, **Then** la transmission est fermée, sauf prolongation décidée par un contrôleur, et le membre en connaît la conséquence fiscale.
+17. **Given** la phase pilote, **When** un logisticien ou un administrateur ouvre l'accueil, **Then** il voit le widget « Déclaration fiscale », qui mène à sa propre déclaration, distincte de l'interface d'administration.
+18. **Given** la phase pilote, **When** un artiste, un manager ou un organisateur ouvre l'accueil ou « Mon compte », **Then** rien ne mentionne la déclaration, et l'adresse directe de celle-ci lui est refusée.
 
 ---
 
@@ -70,6 +76,7 @@ Un contrôleur (administrateur ou logisticien) consulte les déclarations d'une 
 1. **Given** une déclaration transmise, **When** elle est acceptée, **Then** elle est figée et le membre la voit « Acceptée ».
 2. **Given** une déclaration transmise, **When** elle est renvoyée avec un motif, **Then** le membre voit le motif et peut la corriger.
 3. **Given** un membre sans habilitation, **When** il tente d'ouvrir la déclaration d'un autre, **Then** l'accès est refusé.
+4. **Given** un trajet lié à la pratique personnelle du membre, **When** le contrôleur l'écarte avec un motif, **Then** le total diminue, le membre est informé et la date de sa renonciation ne change pas.
 
 ---
 
@@ -146,6 +153,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - **Kilomètres nuls, négatifs ou anormalement élevés** : une distance négative est refusée, une distance nulle est signalée et ne donne aucun montant ; au-delà de 1 500 km aller-retour, une justification est demandée.
 - **Compte supprimé** : les brouillons disparaissent ; les déclarations acceptées sont conservées pour les obligations comptables.
 - **Compte signalé « Mineur »** : pas de déclaration possible, le conducteur étant une autre personne.
+- **Participant au pilote qui change de rôle** : il ne peut plus saisir ni transmettre ; il garde l'accès à ses déclarations acceptées, à la copie de ses données et à leur suppression (FR-054, FR-056).
 
 ## Requirements *(mandatory)*
 
@@ -153,6 +161,9 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 
 **Déclaration**
 
+- **FR-060**: Dans un premier temps, le système MUST réserver la déclaration de ses propres trajets, ainsi que la saisie du véhicule et de la ville, aux logisticiens et aux administrateurs. Pour les autres rôles, rien ne MUST être affiché et l'accès direct MUST être refusé.
+- **FR-061**: Le système MUST afficher sur l'accueil de ces personnes un widget « Déclaration fiscale » présentant l'année, l'état de leur déclaration, le nombre de dates « À déclarer » et « À compléter », la date limite et un lien vers la déclaration. Il s'ajoute à l'interface d'administration et ne montre que leurs propres données.
+- **FR-062**: L'extension aux autres rôles MUST être une décision explicite du mainteneur, sans reprise des données déjà saisies. Les conditions de FR-045 s'appliquent aussi pendant le pilote.
 - **FR-001**: Le système MUST permettre à chaque membre d'avoir une seule déclaration par année civile, du 1er janvier au 31 décembre, indépendamment des saisons de l'agenda.
 - **FR-002**: Le système MUST répartir les dates passées de l'année, éligibles (FR-003) et visibles par le membre, en deux listes. « À déclarer » : date validée, lieu précisé et réponse « Présent ». « À compléter » : au moins une de ces informations manque (FR-030). Les dates annulées ou refusées et celles où le membre est « Absent » MUST NOT apparaître.
 - **FR-003**: Chaque date MUST avoir un état d'éligibilité aux frais kilométriques : À décider (par défaut), Éligible ou Non éligible. Seules les dates « Éligible » MUST être proposées aux membres. Toute personne autorisée à modifier une date MUST aussi pouvoir changer cet état depuis la date.
@@ -175,8 +186,8 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - **FR-038**: Les contrôleurs MUST pouvoir définir le lieu du siège de l'association. Tant qu'il n'est pas défini, le mode « Bus » MUST demander au membre de saisir la distance.
 - **FR-039**: Une déclaration MUST NOT être transmise tant qu'une date de la liste « À déclarer » n'a pas de mode de déplacement.
 - **FR-006**: Le système MUST conserver un brouillon jusqu'à la transmission.
-- **FR-007**: Le système MUST exiger, à la transmission, la confirmation explicite de la renonciation au remboursement et de l'exactitude des informations, et en garder la date.
-- **FR-044**: Les contrôleurs MUST pouvoir fixer, pour chaque année, une date limite de transmission, sans limite par défaut. Passé cette date, le membre ne peut plus transmettre, sauf une déclaration renvoyée « À corriger » ; il voit la date limite dès l'ouverture de sa déclaration.
+- **FR-007**: À la transmission, le système MUST recueillir une renonciation expresse, nominative et datée, sur un document listant chaque trajet et le total, avec ce texte : « Je soussigné(e) [prénom nom] certifie renoncer au remboursement des frais ci-dessus et les laisser à l'association en tant que don. » Le membre MUST aussi attester sur l'honneur l'exactitude des trajets, l'absence de remboursement et de contrepartie, et être personnellement propriétaire du véhicule. Aucune case n'est cochée d'avance.
+- **FR-044**: La date limite de transmission MUST être, par défaut, le 31 décembre de l'année des trajets. Un contrôleur MUST pouvoir l'avancer ou la prolonger ; en cas de prolongation, le membre et le contrôleur sont avertis que le don compte pour l'année de la signature, et non pour celle des trajets. Le membre voit la date limite dès l'ouverture de sa déclaration.
 - **FR-008**: Une déclaration MUST avoir un état parmi : Brouillon, Transmise, À corriger, Acceptée. Le membre ne peut modifier que les états Brouillon et À corriger.
 
 **Véhicule et calcul**
@@ -186,7 +197,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - **FR-011**: Le système MUST afficher le détail du calcul par trajet : mode, départ, arrivée, sens, kilomètres, taux appliqué et montant ; ainsi que le total de l'année, par véhicule et tous véhicules confondus.
 - **FR-012**: Le système MUST figer dans la déclaration acceptée les dates, lieux, modes de déplacement, villes de départ, lieux d'arrivée, sens, kilomètres, véhicule, taux et montants.
 - **FR-013**: Les logisticiens et les administrateurs MUST pouvoir créer, remplir et corriger un barème par année fiscale (année civile, du 1er janvier au 31 décembre), sans modifier les déclarations déjà acceptées. Les brouillons et les déclarations à corriger sont recalculés ; les déclarations transmises sont signalées au contrôleur.
-- **FR-040**: Le barème automobile d'une année MUST se présenter comme le tableau officiel : une ligne par puissance (3 CV et moins, 4 CV, 5 CV, 6 CV, 7 CV et plus) et une colonne par tranche (jusqu'à 5 000 km, de 5 001 à 20 000 km, au-delà de 20 000 km). Chaque case contient un taux par kilomètre, et la tranche centrale aussi un montant fixe. Barème de l'année fiscale 2026 (trajets du 1er janvier au 31 décembre 2026), fourni par l'utilisateur ; il sert de premier barème à saisir et de jeu de vérification :
+- **FR-040**: Le barème automobile d'une année MUST se présenter comme le tableau officiel : une ligne par puissance (3 CV et moins, 4 CV, 5 CV, 6 CV, 7 CV et plus) et une colonne par tranche (jusqu'à 5 000 km, de 5 001 à 20 000 km, au-delà de 20 000 km). Chaque case contient un taux par kilomètre, et la tranche centrale aussi un montant fixe. Tableau 2026 fourni par l'utilisateur. Vérification faite, il a été publié le 9 avril 2026 pour l'impôt 2026 sur les revenus de **2025**, sans changement depuis 2023 ; il s'applique aux trajets de 2026 comme dernier barème publié (FR-050), jusqu'à la parution du suivant. Il sert de jeu de vérification :
 
   | Puissance administrative | Jusqu'à 5 000 km | De 5 001 à 20 000 km | Au-delà de 20 000 km |
   |---|---|---|---|
@@ -198,7 +209,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 
 - **FR-041**: Le système MUST permettre de copier le barème de l'année précédente, et MUST afficher l'année concernée et l'auteur de la dernière modification.
 - **FR-042**: Le système MUST refuser les valeurs vides, négatives ou non numériques dans un barème mis en service, accepter la virgule ou le point décimal, et avertir si le montant change brusquement au passage d'une tranche à l'autre, signe probable d'une faute de saisie.
-- **FR-043**: Chaque barème annuel MUST pouvoir comporter une majoration en pourcentage pour les véhicules électriques et un tableau distinct pour les deux-roues motorisés. Si l'un manque, les membres concernés ne peuvent pas transmettre les trajets de ce véhicule ; les autres ne sont pas bloqués.
+- **FR-043**: Chaque barème annuel MUST comporter une majoration pour les véhicules électriques (20 % dans le barème publié en 2026) et un tableau distinct pour les motos (1-2 CV, 3-5 CV, plus de 5 CV ; tranches jusqu'à 3 000 km, de 3 001 à 6 000 km, au-delà) et pour les cyclomoteurs (mêmes tranches). Si l'un manque, les membres concernés ne peuvent pas transmettre les trajets de ce véhicule ; les autres ne sont pas bloqués.
 
 **Contrôle et confidentialité**
 
@@ -211,17 +222,36 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 
 **Identité et adhésion**
 
-- **FR-020**: Le système MUST demander au membre sa seule ville de résidence (commune et code postal), et MUST NOT lui demander son adresse complète ni d'autres données d'identité dans cette version.
+- **FR-020**: Le système MUST demander au membre sa seule ville de résidence (commune et code postal), et MUST NOT lui demander son adresse complète dans cette version. Le prénom et le nom du compte, indispensables à la renonciation, sont obligatoires pour transmettre ; s'ils manquent, le membre est invité à les faire compléter.
 - **FR-021**: Chaque déclaration MUST porter un état d'adhésion : À vérifier, Valide ou Non valide. Avant la liaison avec le service externe, il reste « À vérifier » et le contrôleur vérifie par ses propres moyens.
 - **FR-022**: Une fois le service relié, le système MUST refuser l'acceptation d'une déclaration dont l'adhésion n'était pas valide aux dates des trajets retenus.
 
 **Reçu fiscal (après liaison avec le service externe)**
 
 - **FR-025**: Un contrôleur MUST pouvoir émettre le reçu fiscal d'une déclaration acceptée, uniquement si l'identité et l'adresse du membre sont connues, son adhésion valide et les informations légales de l'association renseignées.
-- **FR-026**: Le système MUST émettre un seul reçu valide par déclaration, avec un numéro unique et les mentions du modèle officiel en vigueur.
+- **FR-026**: Le système MUST émettre un seul reçu valide par déclaration, conforme au modèle officiel en vigueur (Cerfa n° 11580) : numéro unique, identité et objet de l'association, fondement légal, identité et adresse du bénévole, montant en chiffres et en lettres, nature du don (frais engagés par un bénévole), date de la renonciation, date d'émission et signature. L'année du don est celle de la renonciation.
 - **FR-027**: Un reçu émis MUST NOT être modifiable ; il peut seulement être annulé avec un motif, puis remplacé sous un nouveau numéro.
 - **FR-028**: Un reçu MUST être accessible seulement au membre concerné et aux contrôleurs.
 - **FR-029**: Les contrôleurs MUST pouvoir renseigner les informations légales de l'association et de son signataire nécessaires au reçu.
+
+**Conformité à la législation française**
+
+- **FR-045**: La fonctionnalité MUST rester fermée aux membres tant qu'un administrateur n'a pas confirmé, avec date et auteur : l'éligibilité de l'association aux dons (intérêt général, gestion désintéressée, pas de cercle restreint), et la décision de l'association qui fixe les frais remboursables, le barème et les délais (date et référence).
+- **FR-046**: Le membre MUST pouvoir choisir librement entre demander le remboursement à l'association et y renoncer ; l'écran MUST rappeler ce choix. Un même trajet MUST NOT être à la fois remboursé et abandonné.
+- **FR-047**: Chaque trajet retenu MUST préciser la mission bénévole accomplie, parmi une liste gérée par les contrôleurs (par exemple encadrement, réunion, transport de matériel, organisation) avec une précision libre. L'éligibilité de la date ne suffit pas : pour une même répétition, l'encadrant bénévole et le membre venu pratiquer ne sont pas dans la même situation.
+- **FR-048**: Avant la saisie, le système MUST expliquer que les déplacements faits pour sa propre pratique ne donnent pas droit à la réduction d'impôt, et que celle-ci n'est pas garantie.
+- **FR-049**: Un contrôleur MUST pouvoir écarter un trajet avec un motif, sans nouvelle signature, car le montant diminue. Toute autre correction MUST passer par un renvoi et une nouvelle renonciation datée ; si elle est signée l'année suivante, le contrôleur et le membre sont avertis du changement d'année du don.
+- **FR-050**: Chaque barème MUST indiquer sa source, sa date de publication et les revenus ou trajets visés. Si le barème de l'année n'est pas encore publié, un contrôleur MUST pouvoir mettre en service le dernier barème publié, en le signalant comme tel. Une modification ultérieure MUST NOT augmenter un montant sans nouvelle renonciation.
+- **FR-051**: Le système MUST fournir un export comptable des abandons acceptés (bénévole, date de renonciation, montant) pour constater les frais et le don dans les comptes de l'exercice ; un contrôleur MUST pouvoir noter la date de cette comptabilisation. Le reçu MUST NOT être émis avant.
+- **FR-052**: Le système MUST conserver chaque déclaration acceptée, sa renonciation et ses justificatifs au moins six ans à compter du reçu, ou de l'acceptation sans reçu. La durée est réglable à la hausse par un administrateur, puis les données sont supprimées.
+- **FR-053**: Après la clôture de l'année, les déclarations acceptées MUST être archivées : consultables par le membre et par les contrôleurs pour un besoin précis, et absentes des listes courantes.
+- **FR-054**: Les brouillons et déclarations non acceptées MUST être supprimés au plus tard à la fin de l'année suivante. Un membre MUST pouvoir supprimer son véhicule, sa ville et son brouillon à tout moment.
+- **FR-055**: Au moment de la collecte, le système MUST informer le membre : responsable du traitement et contact, finalités, bases légales, destinataires, services externes utilisés, durées de conservation, caractère obligatoire ou facultatif des informations, droits et réclamation auprès de la CNIL.
+- **FR-056**: Un membre MUST pouvoir obtenir une copie de ses données. Une demande d'effacement MUST conserver les seules données que la loi impose de garder, et le membre MUST en être informé.
+- **FR-057**: Les services externes de calcul de distance MUST recevoir seulement des positions de communes et de lieux, jamais l'identité, l'adresse ou l'identifiant du membre.
+- **FR-058**: Une fois les reçus disponibles, le système MUST fournir, par exercice, le nombre de reçus émis et le montant total, nécessaires à la déclaration annuelle des dons de l'association.
+
+- **FR-059**: Avant d'accepter, le contrôleur MUST confirmer qu'il a reçu la renonciation signée et vérifié la puissance du véhicule, sans que l'application conserve de copie de la carte grise. Un administrateur MUST pouvoir désactiver l'exigence d'un exemplaire signé si l'association retient la seule validation en ligne.
 
 **Cohérence avec l'application**
 
@@ -248,7 +278,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - **SC-002**: 100 % des montants acceptés correspondent, au centime près, au calcul manuel selon le barème de l'année.
 - **SC-003**: Aucune déclaration acceptée ne contient une date où le membre n'était pas « Présent » au moment de l'acceptation, sauf si le contrôleur a vu l'alerte et l'a confirmée.
 - **SC-004**: Un contrôleur vérifie une déclaration de 20 trajets en moins de 3 minutes, sans document extérieur, hors vérification de l'adhésion.
-- **SC-005**: 90 % des membres transmettent une déclaration complète sans demander d'aide.
+- **SC-005**: Après l'extension à tous les rôles, 90 % des membres transmettent une déclaration complète sans demander d'aide.
 - **SC-006**: Aucun membre sans habilitation ne peut consulter la déclaration ou le véhicule d'un autre.
 - **SC-007**: 100 % des reçus émis ont un numéro unique et un montant égal au total accepté pour l'année concernée.
 - **SC-008**: Un logisticien décide de l'éligibilité de 50 dates en moins de 5 minutes.
@@ -260,10 +290,36 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - Le membre reste responsable des kilomètres déclarés. Le calcul part de sa ville et non de son adresse : il est approximatif et doit être vérifié.
 - En mode « Bus », le membre rejoint le siège avec son propre véhicule ; s'il y va autrement, il choisit « Sans ma voiture ».
 - Quand le service externe fournira l'adresse, elle servira au reçu fiscal ; en cas d'écart avec la ville déclarée, le contrôleur en est averti.
-- Les tranches s'apprécient par véhicule et par année fiscale. Le tableau fourni s'applique aux trajets de 2026 ; la trésorerie doit vérifier qu'il s'agit bien du barème des trajets de 2026 et non de celui publié en 2026 pour les trajets de 2025. Elle doit aussi confirmer la règle des tranches, la majoration électrique et le barème des deux-roues.
+- Les tranches s'apprécient par véhicule et par année fiscale. La trésorerie doit confirmer la règle des tranches par véhicule.
 - Seuls les frais kilométriques sont concernés : ni péages, ni stationnement, ni repas, ni billets de train.
 - L'application n'effectue aucun remboursement ni écriture comptable.
 - La carte grise n'est pas demandée : la puissance est déclarée sur l'honneur.
-- **Première livraison** : User Stories 1 à 4 et récapitulatif de la User Story 6. **Livraison ultérieure** : User Story 5 et reçu fiscal (FR-022, FR-025 à FR-029) ; le service externe reste à choisir.
-- L'année retenue pour un reçu est celle du trajet ; la trésorerie doit confirmer cette règle, notamment quand la renonciation est signée l'année suivante, par exemple en janvier 2027 pour les trajets de 2026. Elle fixe aussi la date limite de transmission.
+- **Première livraison** : User Stories 1 à 4 et récapitulatif de la User Story 6, pour les logisticiens et les administrateurs seulement (FR-060). **Livraison ultérieure** : User Story 5 et reçu fiscal (FR-022, FR-025 à FR-029) ; le service externe reste à choisir.
+- L'année du don est celle de la renonciation, et non celle du trajet. Cette règle est tirée d'une source secondaire et cohérente avec l'imposition des versements « de l'année » ; elle doit être confirmée par l'administration ou un conseil.
+- L'ouverture pour les trajets de 2026 arrive trop tard pour une renonciation signée en 2026 ; 2027 est la première année complète visée.
 - La durée de conservation des déclarations acceptées suit les obligations comptables de l'association.
+
+## Cadre légal et sources
+
+Consulté le 1er janvier 2027. Cette section n'est pas un avis juridique.
+
+| Règle | Exigences | Source | Fiabilité |
+|---|---|---|---|
+| Frais engagés strictement pour l'objet social, justifiés, constatés en comptabilité, renonciation expresse | FR-007, FR-047, FR-051 | CGI, art. 200 ; [associations.gouv.fr](https://www.associations.gouv.fr/le-remboursement-des-frais-et-cheques-repas) | Confirmée |
+| Texte de la renonciation | FR-007 | [Service Public, F1132](https://www.service-public.gouv.fr/particuliers/vosdroits/F1132) | Confirmée |
+| Frais liés à sa propre pratique exclus (énoncé pour les joueurs d'un club sportif) | FR-047, FR-048 | [associations.gouv.fr](https://associations.gouv.fr/frais-engages-par-les-benevoles) | Confirmée pour le sport ; application à la musique et à la danse à trancher |
+| Association d'intérêt général, sans cercle restreint ; réduction de 66 % dans la limite de 20 % du revenu imposable | FR-045, FR-048 | [Service Public, F426](https://www.service-public.gouv.fr/particuliers/vosdroits/F426) | Confirmée |
+| Barème des salariés applicable aux bénévoles, majoration électrique de 20 % | FR-040, FR-043, FR-050 | [Service Public, A14686](https://www.service-public.gouv.fr/particuliers/actualites/A14686) ; F1132 | Confirmée |
+| Renonciation signée au plus tard le 31 décembre | FR-044, FR-049 | [assistant-juridique.fr](https://www.assistant-juridique.fr/actualites/associations/abandon_frais_benevoles_avant_31_decembre_2026.jsp) | Source non officielle, à confirmer |
+| Reçu Cerfa n° 11580, utilisable pour l'abandon de frais | FR-026 | [Service Public, R17454](https://www.service-public.gouv.fr/particuliers/vosdroits/R17454) | Modèle confirmé ; liste des mentions à vérifier sur le formulaire en vigueur |
+| Conservation pendant six ans | FR-052 | LPF, art. L102 E ; [associations.gouv.fr](https://associations.gouv.fr/la-procedure-de-controle-des-recus-fiscaux-renforcee) | Confirmée ; durée comptable éventuellement plus longue à vérifier |
+| Déclaration annuelle des dons et du nombre de reçus | FR-058 | CGI, art. 222 bis ; Service Public, R17454 | Confirmée ; échéance à vérifier |
+| Information, minimisation, droits, effacement, archivage | FR-016, FR-020, FR-052 à FR-057 | RGPD, art. 5, 6, 13, 17 ; [CNIL](https://www.cnil.fr/fr/passer-laction/les-durees-de-conservation-des-donnees) | Confirmée ; durée des brouillons choisie par le projet |
+
+### Points à trancher avant l'ouverture aux membres
+
+1. **Répétitions, sorties et spectacles** : le musicien ou le danseur qui participe agit-il comme bénévole, ou pour sa propre pratique ? La question conditionne l'intérêt de la fonctionnalité pour la plupart des membres. Elle est à poser à l'administration fiscale par un rescrit, avec l'éligibilité de l'association.
+2. **Forme de la signature** : la validation depuis un compte personnel suffit-elle ? Par défaut, le récapitulatif imprimé comporte une zone de signature et le contrôleur confirme avoir reçu l'exemplaire signé avant d'accepter.
+3. **Justificatifs** : l'immatriculation ou la vue de la carte grise sont-elles exigées ? Par défaut, l'application n'en garde aucune copie ; le contrôleur peut noter qu'il a vérifié la puissance.
+4. **Trajet du domicile au siège (mode « Bus »)** : aucune source consultée ne le traite.
+5. **Registre des traitements et contrat avec le futur service externe** : à établir par l'association.

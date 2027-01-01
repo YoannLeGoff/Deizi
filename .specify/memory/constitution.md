@@ -1,50 +1,90 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Deizi Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Simplicité d'hébergement
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- L'application MUST fonctionner en PHP 8 sur un hébergement mutualisé Apache, et avec le serveur
+  intégré de PHP en local.
+- Elle MUST NOT exiger de base de données, de framework, de Node.js, ni d'étape de compilation.
+- Une nouvelle dépendance ou un service externe MUST être justifié dans le plan, et son
+  indisponibilité MUST NOT empêcher l'usage du reste de l'application.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**Raison** : l'association doit pouvoir installer, sauvegarder et reprendre l'outil sans équipe technique.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Données privées et écritures sûres
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+- Les données MUST rester dans `data/`, jamais versionnées, publiées ni servies directement.
+- Toute écriture JSON MUST passer par `update_json_file()` (verrou et remplacement du fichier).
+- Toute donnée lue MUST être validée ; une donnée absente ou ancienne MUST rester lisible.
+- Seules les données personnelles nécessaires MUST être collectées, et seules les personnes qui en
+  ont besoin MUST les voir. La suppression d'un compte MUST traiter ses données liées.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**Raison** : les fichiers contiennent des données de membres, dont des mineurs.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Droits vérifiés par le serveur
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- Chaque page et chaque action MUST vérifier les droits côté serveur, même si le lien est masqué.
+- Toute modification MUST utiliser POST et vérifier le jeton CSRF ; tout texte affiché MUST être échappé.
+- Un changement de droits MUST mettre à jour `RIGHTS_MATRIX` dans le même lot.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+**Raison** : la matrice des droits n'a de valeur que si elle décrit les contrôles réels.
+
+### IV. Traçabilité
+
+- Les modifications sensibles (comptes, dates, présences, décisions) MUST être notées dans le journal
+  d'audit avec leur auteur, y compris lorsqu'un administrateur agit en tant qu'un membre.
+- Le journal MUST NOT contenir de mot de passe, de jeton ni de donnée personnelle superflue.
+
+**Raison** : plusieurs responsables modifient les mêmes données.
+
+### V. Toutes les langues
+
+- Tout texte d'interface MUST avoir une clé dans `lang/fr.php`, langue de référence, et sa traduction
+  dans `lang/en.php`, `lang/br.php` et `lang/es.php`.
+- `php tools/i18n-check.php` MUST NOT signaler de texte manquant avant une publication.
+
+**Raison** : la publication est refusée si une traduction manque.
+
+### VI. Téléphone d'abord utilisable
+
+- Chaque parcours destiné aux membres MUST être utilisable sur un téléphone et au clavier.
+- Une fonction essentielle MUST rester possible si une carte ou un service externe ne répond pas.
+
+**Raison** : les membres consultent et répondent surtout depuis leur téléphone.
+
+### VII. Réutiliser avant d'ajouter
+
+- Le code MUST réutiliser les fonctions communes existantes (`lib/`) et les conventions des pages
+  voisines avant d'en créer de nouvelles.
+- Un changement MUST rester limité à son besoin ; les noms du code et les commentaires sont en
+  anglais, la documentation et les libellés de référence en français.
+
+**Raison** : un projet sans framework reste maintenable par sa régularité.
+
+## Contraintes techniques
+
+- Les fichiers PHP déclarent `strict_types=1`. Les montants sont calculés et stockés en centimes entiers.
+- Les dates utilisent le fuseau `Europe/Paris`.
+- Les pages MUST passer par l'en-tête commun (`app_header()`), qui pose les en-têtes de sécurité.
+- Un secret MUST NOT être écrit dans le dépôt ni envoyé au navigateur.
+
+## Déroulement et vérifications
+
+- Chaque fichier PHP modifié MUST passer `php -l`, et les traductions `tools/i18n-check.php`.
+- Les calculs d'argent et les règles de droits MUST être vérifiés par des cas reproductibles.
+- Chaque parcours modifié MUST être essayé dans l'application, avec les rôles concernés.
+- Les essais MUST NOT altérer les données réelles de `data/`.
+- Le README MUST être mis à jour dans le même lot que la fonctionnalité qu'il décrit.
+- La publication passe par `tools/deploy.sh` et reste une décision explicite du mainteneur.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- Cette constitution prévaut pour les spécifications, plans et tâches produits avec Spec Kit.
+- Chaque plan MUST contrôler sa conformité ; tout écart MUST être écrit et justifié dans le plan.
+- Une modification passe par un commit dédié et explique sa raison.
+- Version : MAJEURE si un principe est retiré ou redéfini, MINEURE s'il est ajouté ou étendu,
+  CORRECTIVE pour une clarification.
+- La conformité est revue à chaque plan et avant chaque publication.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2027-01-01 | **Last Amended**: 2027-01-01
