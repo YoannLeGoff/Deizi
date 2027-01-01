@@ -47,7 +47,7 @@ Un membre ouvre sa déclaration pour une année civile. Il y trouve une premièr
 
 ### User Story 2 - Renseigner son véhicule et sa ville dans son espace (Priority: P1)
 
-Dans son espace personnel (« Mon compte »), le membre précise la puissance fiscale de son véhicule en chevaux (CV), son type, sa motorisation électrique ou non, et sa ville de résidence. Ces informations sont reprises dans chacune de ses déclarations.
+Dans son espace personnel (page « Mes frais kilométriques », ouverte depuis « Mon compte »), le membre précise la puissance fiscale de son véhicule en chevaux (CV), son type, sa motorisation électrique ou non, et sa ville de résidence. Ces informations sont reprises dans chacune de ses déclarations.
 
 **Why this priority**: la puissance détermine le montant, et la ville de résidence est le point de départ des trajets.
 

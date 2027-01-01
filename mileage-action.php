@@ -49,10 +49,10 @@ if ($action === 'delete_draft') {
         return $raw;
     });
     if (!$deleted) {
-        $fail(__('mileage_declaration_depassee'), app_can_declare_mileage($user) ? null : 'account.php#mileage');
+        $fail(__('mileage_declaration_depassee'), app_can_declare_mileage($user) ? null : 'account.php');
     }
     app_flash(__('mileage_brouillon_supprime'));
-    app_redirect(app_can_declare_mileage($user) ? $url : 'account.php#mileage');
+    app_redirect(app_can_declare_mileage($user) ? $url : 'account.php');
 }
 
 if (!in_array($year, app_mileage_declaration_years($data, $user, $today), true)) {

@@ -1,4 +1,4 @@
-// Mileage expenses: towns of a postcode ("Mon compte", declaration) and saving of the declaration
+// Mileage expenses: towns of a postcode ("Mes frais kilométriques", declaration) and saving of the declaration
 // as it is filled in. Without this script, both pages work with their buttons; the server checks
 // everything in every case.
 document.addEventListener("DOMContentLoaded", () => {

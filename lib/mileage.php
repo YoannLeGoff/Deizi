@@ -576,7 +576,7 @@ function app_mileage_set_eligibility(array $event, string $eligibility): array
     return $eligibility === 'undecided' ? $event : $event + ['mileage' => $eligibility];
 }
 
-// --- Vehicles and town of a declarant ("Mon compte") ---
+// --- Vehicles and town of a declarant ("Mes frais kilométriques") ---
 
 const MILEAGE_VEHICLE_TYPES = ['car' => 'Voiture', 'motorcycle' => 'Moto', 'moped' => 'Cyclomoteur'];
 const MILEAGE_VEHICLES_MAX = 10;
@@ -688,7 +688,7 @@ function app_mileage_find_commune(array $communes, string $name): ?array
     return null;
 }
 
-// Reads the vehicles typed in "Mon compte": [vehicles, error]. Untouched new rows are ignored,
+// Reads the vehicles typed in "Mes frais kilométriques": [vehicles, error]. Untouched new rows are ignored,
 // ticked rows removed; $known are the ids the member already has.
 function app_mileage_parse_vehicles(mixed $rows, array $known): array
 {
@@ -1133,7 +1133,7 @@ function app_mileage_attestation_text(string $name): string
     };
 }
 
-// How the personal data is used (FR-055), where it is collected: "Mon compte" and the declaration.
+// How the personal data is used (FR-055), where it is collected: "Mes frais kilométriques" and the declaration.
 function app_render_mileage_privacy(array $settings): void
 {
     ?>

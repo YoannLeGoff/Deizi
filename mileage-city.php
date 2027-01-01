@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Towns of a postcode (?cp=56300), for the town field of "Mon compte" (mileage.js): a JSON list of
+// Towns of a postcode (?cp=56300), for the town field of "Mes frais kilométriques" (mileage.js): a JSON list of
 // names. The server asks the public service, so that the browser of the member never does.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();

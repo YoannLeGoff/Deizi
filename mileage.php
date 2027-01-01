@@ -34,7 +34,7 @@ app_header(__('mileage_declaration_titre'), $user);
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(mb_strtoupper(__('mileage_mes_frais'))) ?></p>
-          <?php app_page_links([[__('mon_compte'), 'account.php#mileage'], ['Retour à l’agenda', 'index.php']]); ?>
+          <?php app_page_links([[__('mileage_ville_vehicules'), 'mileage-profile.php'], ['Retour à l’agenda', 'index.php']]); ?>
         </div>
         <div class="section-heading">
           <div>
@@ -91,7 +91,7 @@ app_header(__('mileage_declaration_titre'), $user);
             <?php foreach ($profile['vehicles'] as $vehicle): ?><li><?= app_escape(app_mileage_vehicle_text($vehicle)) ?></li><?php endforeach; ?>
             <?php if ($profile['vehicles'] === []): ?><li><?= app_escape(__('mileage_pb_vehicule')) ?></li><?php endif; ?>
           </ul>
-          <a class="page-switch" href="account.php#mileage"><?= app_escape(__('mileage_modifier_informations')) ?></a>
+          <a class="page-switch" href="mileage-profile.php"><?= app_escape(__('mileage_modifier_informations')) ?></a>
         </section>
 
         <form method="post" action="mileage-action.php" autocomplete="off" data-mileage-form>
