@@ -2067,6 +2067,7 @@ function app_header(string $title, ?array $user = null, array $mobile = []): voi
             <?php endif; ?>
             <?php if (app_can_manage_logistics($user)): ?>
             <?= app_menu_link('logistics.php', 'receipt-euro', __('logistique'), 'is-manage') ?>
+            <?= app_menu_link('mileage-admin.php', 'car', __('mileage_frais'), 'is-manage') ?>
             <?php endif; ?>
             <span class="menu-separator" aria-hidden="true"></span>
             <?= app_menu_link('updates.php#installer', 'phone-install', __('installer_lapplication'), 'install-menu-link is-application', ' data-install-link') ?>
@@ -2098,6 +2099,7 @@ const MENU_ICONS = [
     'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
     'megaphone' => '<path d="M3 10v4a1 1 0 0 0 1 1h3l7 4V5L7 9H4a1 1 0 0 0-1 1Z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M20 6a8.5 8.5 0 0 1 0 12"/><path d="M7 15l1.5 5h2.5L9.8 15.6"/>',
     'receipt-euro' => '<path d="M5 2v20l2.3-1.5L9.7 22 12 20.5l2.3 1.5 2.4-1.5L19 22V2l-2.3 1.5L14.3 2 12 3.5 9.7 2 7.3 3.5Z"/><path d="M15 8.6a3.2 3.2 0 1 0 0 5"/><path d="M8.5 10.3h4.5M8.5 12.3h4.5"/>',
+    'car' => '<path d="M5 11l1.6-4.4A2.5 2.5 0 0 1 9 5h6a2.5 2.5 0 0 1 2.4 1.6L19 11"/><path d="M3 17v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4Z"/><path d="M5 17v2M19 17v2M7 14h.1M17 14h.1"/>',
     'phone-install' => '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 6.5v7M9 10.5l3 3 3-3M11 18h2"/>',
     'gear' => '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
     'user' => '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.8 19a6 6 0 0 1 10.4 0"/>',
@@ -2146,6 +2148,7 @@ const SETTINGS_GROUPS = [
     ]],
     'suivi' => ['Suivi et sécurité', 'Ce qui a été fait, par qui et quand, et les opérations définitives.', [
         ['attendance-log.php', 'Journal d’audit', ACCOUNT_MANAGER_ROLES],
+        ['data-cleanse.php', 'Nettoyage des données', LOGISTICS_ROLES],
         ['delete-events.php', 'Suppression des dates', ['admin']],
         ['maintenance-settings.php', 'Fermeture temporaire', ['admin']],
     ]],

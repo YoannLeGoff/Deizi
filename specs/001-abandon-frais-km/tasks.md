@@ -37,12 +37,12 @@
 
 **Independent Test**: marquer des dates par lot, remplir le barème 2026, vérifier que la page est refusée à un artiste, un manager et un organisateur.
 
-- [ ] T010 [US4] Créer `mileage-admin.php` : accès contrôleur, onglets, année, entrée de menu dans `lib/bootstrap.php`
-- [ ] T011 [US4] Créer `mileage-admin-action.php` : POST, CSRF, rôles et refus d'une version dépassée, selon `contracts/pages.md`
-- [ ] T012 [US4] Onglet Éligibilité dans `mileage-admin.php` : filtres, compteur « À décider », dates incomplètes signalées, choix par lot (FR-033 à FR-035) ; action `set_eligibility` avec confirmation si des déclarations sont touchées (FR-036), écrivant `data-model.md` `Date de l'agenda.mileage`
-- [ ] T013 [P] [US4] Champ d'éligibilité dans `manage-events.php` et `event-action.php` (FR-003), écrivant `data-model.md` `Date de l'agenda.mileage`, sans notification (research §8)
-- [ ] T014 [US4] Onglet Barèmes dans `mileage-admin.php` et actions `save_scale`, `copy_scale` (FR-013, FR-040 à FR-043, FR-050), selon `data-model.md` `scales.status`, `scales.source`, `scales.published_on`, `scales.applies_to`, `scales.provisional` et `scales.electric_percent`
-- [ ] T015 [US4] Onglet Réglages dans `mileage-admin.php` et action `save_settings` : siège avec `place-picker.js`, dates limites, missions, informations RGPD ; ouverture et conservation pour `admin` seulement (FR-038, FR-044, FR-045, FR-047, FR-052, FR-055, FR-059), selon `data-model.md` `settings`
+- [x] T010 [US4] Créer `mileage-admin.php` : accès contrôleur, onglets, année, entrée de menu dans `lib/bootstrap.php`
+- [x] T011 [US4] Créer `mileage-admin-action.php` : POST, CSRF, rôles et refus d'une version dépassée, selon `contracts/pages.md`
+- [x] T012 [US4] Onglet Éligibilité dans `mileage-admin.php` : filtres, compteur « À décider », dates incomplètes signalées, choix par lot (FR-033 à FR-035) ; action `set_eligibility` avec confirmation si des déclarations sont touchées (FR-036), écrivant `data-model.md` `Date de l'agenda.mileage`
+- [x] T013 [P] [US4] Champ d'éligibilité dans `manage-events.php` et `event-action.php` (FR-003), écrivant `data-model.md` `Date de l'agenda.mileage`, sans notification (research §8)
+- [x] T014 [US4] Onglet Barèmes dans `mileage-admin.php` et actions `save_scale`, `copy_scale` (FR-013, FR-040 à FR-043, FR-050), selon `data-model.md` `scales.status`, `scales.source`, `scales.published_on`, `scales.applies_to`, `scales.provisional` et `scales.electric_percent`
+- [x] T015 [US4] Onglet Réglages dans `mileage-admin.php` et action `save_settings` : siège avec `place-picker.js`, dates limites, missions, informations RGPD ; ouverture et conservation pour `admin` seulement (FR-038, FR-044, FR-045, FR-047, FR-052, FR-055, FR-059), selon `data-model.md` `settings`
 
 **Checkpoint**: l'année est prête, aucun membre n'y a encore accès.
 
@@ -109,7 +109,7 @@
 ## Phase 8: Polish
 
 - [ ] T032 Traiter la suppression d'un compte dans `user.php`, selon `data-model.md` « Suppression et conservation »
-- [ ] T033 [P] Ajouter les droits dans `lib/rights-matrix.php` (FR-024)
+- [ ] T033 [P] Compléter les droits (ceux de l'administration sont faits) dans `lib/rights-matrix.php` (FR-024)
 - [ ] T034 [P] Mise en page dans `styles.css` et `mobile.css`, à 390 px de large (FR-023)
 - [ ] T035 Compléter `lang/fr.php`, `lang/en.php`, `lang/br.php` et `lang/es.php` ; `tools/i18n-check.php` sans manque
 - [ ] T036 [P] Décrire la fonctionnalité et la phase pilote dans `README.md`

@@ -1,0 +1,224 @@
+<?php
+declare(strict_types=1);
+
+// Changes made from the "Frais kilométriques" page (mileage-admin.php): eligibility of the dates,
+// scales, settings and opening of the declarations.
+require __DIR__ . '/lib/bootstrap.php';
+$user = app_require_roles(LOGISTICS_ROLES);
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    exit(__('methode_non_autorisee_phrase'));
+}
+
+app_verify_csrf();
+$action = $_POST['action'] ?? '';
+$year = filter_var($_POST['year'] ?? null, FILTER_VALIDATE_INT);
+if (!in_array($action, ['set_eligibility', 'save_scale', 'copy_scale', 'save_settings', 'save_opening'], true) || !app_mileage_is_year($year)) {
+    http_response_code(400);
+    exit(__('demande_invalide_phrase'));
+}
+if ($action === 'save_opening' && $user['role'] !== 'admin') {
+    http_response_code(403);
+    exit(__('vous_navez_pas_droits_necessaires_page'));
+}
+$impersonator = app_impersonator();
+$now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
+$path = app_data_path('mileage.json');
+$tabUrl = static fn (string $tab): string => 'mileage-admin.php?onglet=' . $tab . '&annee=' . $year;
+$fail = static function (string $message, string $url): never {
+    app_flash($message, 'error');
+    app_redirect($url);
+};
+$revision = filter_var($_POST['revision'] ?? null, FILTER_VALIDATE_INT);
+
+if ($action === 'set_eligibility') {
+    $filters = [];
+    foreach (['etat', 'statut', 'section'] as $filter) {
+        if (is_string($_POST[$filter] ?? null) && $_POST[$filter] !== '') {
+            $filters[$filter] = $_POST[$filter];
+        }
+    }
+    $url = $tabUrl('eligibilite') . ($filters !== [] ? '&' . http_build_query($filters) : '');
+    $eligibility = $_POST['eligibility'] ?? null;
+    $ids = is_array($_POST['events'] ?? null) ? array_values(array_filter($_POST['events'], 'is_string')) : [];
+    if (!is_string($eligibility) || !isset(MILEAGE_ELIGIBILITY[$eligibility])) {
+        http_response_code(400);
+        exit(__('demande_invalide_phrase'));
+    }
+    // Only the dates whose eligibility really changes.
+    $ids = array_values(array_map(
+        static fn (array $event): string => $event['id'],
+        array_filter(
+            app_mileage_year_events(read_json_file(app_data_path('events.json')), $year),
+            static fn (array $event): bool => in_array($event['id'], $ids, true) && app_event_mileage($event) !== $eligibility
+        )
+    ));
+    if ($ids === []) {
+        $fail(__('mileage_aucune_date_choisie'), $url);
+    }
+    $used = $eligibility === 'eligible' ? 0 : app_mileage_declarations_using(app_mileage_read(), $ids);
+    if ($used > 0 && ($_POST['confirmed'] ?? '') !== (string) $used) {
+        // Asked on the page; asked again if the number changed in the meantime.
+        $_SESSION['mileage_confirm'] = ['year' => $year, 'eligibility' => $eligibility, 'events' => $ids, 'used' => $used, 'filters' => $filters];
+        app_redirect($url);
+    }
+    $changed = 0;
+    update_json_file(app_data_path('events.json'), static function (array $events) use ($ids, $eligibility, $user, $impersonator, &$changed): array {
+        $entries = [];
+        foreach ($events as $index => $event) {
+            if (!is_array($event) || !in_array($event['id'] ?? null, $ids, true)) {
+                continue;
+            }
+            $events[$index] = app_mileage_set_eligibility($event, $eligibility);
+            $entry = app_event_log_entry($event, $events[$index], $user, $impersonator);
+            if ($entry !== null) {
+                $entries[] = $entry;
+            }
+        }
+        $changed = count($entries);
+        app_attendance_log_append($entries);
+        return $events;
+    });
+    app_flash(__n('mileage_date_enregistree', 'mileage_dates_enregistrees', $changed, ['state' => app_label(MILEAGE_ELIGIBILITY[$eligibility])]));
+    app_redirect($url);
+}
+
+if ($action === 'copy_scale') {
+    $copied = null;
+    update_json_file($path, static function (array $raw) use ($year, $user, $impersonator, $now, &$copied): array {
+        $scales = app_mileage_normalize($raw)['scales'];
+        $earlier = array_filter(array_keys($scales), static fn (int $candidate): bool => $candidate < $year);
+        if (isset($scales[$year]) || $earlier === []) {
+            return $raw;
+        }
+        $copied = max($earlier);
+        // To be checked: a draft, marked as the last published scale until its source is updated.
+        $raw['scales'][$year] = ['status' => 'draft', 'provisional' => true, 'updated_at' => $now, 'updated_by' => (string) $user['username'], 'revision' => 1] + $scales[$copied];
+        app_attendance_log_append([app_mileage_log_entry('scale', $year, null, $user, $impersonator)]);
+        return $raw;
+    });
+    if ($copied === null) {
+        $fail(__('mileage_copie_impossible'), $tabUrl('baremes'));
+    }
+    app_flash(__('mileage_bareme_copie', ['year' => $copied]));
+    app_redirect($tabUrl('baremes'));
+}
+
+if ($action === 'save_scale') {
+    $activate = ($_POST['status'] ?? '') === 'active';
+    $published = app_parse_date($_POST['published_on'] ?? null);
+    $percentInput = is_string($_POST['electric_percent'] ?? null) ? trim($_POST['electric_percent']) : '';
+    $percent = $percentInput === '' ? null : filter_var($percentInput, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 100]]);
+    $scale = [
+        'status' => $activate ? 'active' : 'draft',
+        'source' => app_clean_line($_POST['source'] ?? '', 300),
+        'published_on' => $published?->format('Y-m-d') ?? '',
+        'applies_to' => app_clean_line($_POST['applies_to'] ?? '', 120),
+        'provisional' => ($_POST['provisional'] ?? '') === '1',
+        'electric_percent' => $percent === false ? null : $percent,
+    ];
+    $states = [];
+    foreach (array_keys(MILEAGE_SCALE_ROWS) as $type) {
+        [$scale[$type], $states[$type]] = app_mileage_parse_table($type, $_POST[$type] ?? null);
+    }
+    $error = match (true) {
+        in_array('invalid', $states, true) || $percent === false => __('mileage_bareme_valeur_invalide'),
+        !$activate => null,
+        $states['car'] !== 'complete' => __('mileage_bareme_voiture_incomplet'),
+        in_array('partial', $states, true) => __('mileage_bareme_autre_incomplet'),
+        !app_mileage_scale_can_be_active($scale) => __('mileage_bareme_source_manquante'),
+        default => null,
+    };
+    $stale = false;
+    if ($error === null) {
+        update_json_file($path, static function (array $raw) use ($year, $scale, $revision, $user, $impersonator, $now, &$stale): array {
+            $current = app_mileage_normalize($raw)['scales'][$year]['revision'] ?? 0;
+            if ($current !== $revision) {
+                $stale = true;
+                return $raw;
+            }
+            $raw['scales'][$year] = $scale + ['updated_at' => $now, 'updated_by' => (string) $user['username'], 'revision' => $current + 1];
+            app_attendance_log_append([app_mileage_log_entry('scale', $year, null, $user, $impersonator)]);
+            return $raw;
+        });
+    }
+    if ($stale) {
+        $fail(__('mileage_version_depassee'), $tabUrl('baremes'));
+    }
+    if ($error !== null) {
+        // The values typed are shown again.
+        $_SESSION['mileage_scale_input'] = ['year' => $year, 'input' => array_intersect_key($_POST, array_flip(['revision', 'source', 'published_on', 'applies_to', 'provisional', 'electric_percent', ...array_keys(MILEAGE_SCALE_ROWS)]))];
+        $fail($error, $tabUrl('baremes'));
+    }
+    app_flash($activate ? __('mileage_bareme_en_service', ['year' => $year]) : __('mileage_bareme_enregistre', ['year' => $year]));
+    app_redirect($tabUrl('baremes'));
+}
+
+// Settings (controllers) and opening of the declarations (administrators).
+$changes = [];
+if ($action === 'save_settings') {
+    $deadlineInput = is_string($_POST['deadline'] ?? null) ? $_POST['deadline'] : '';
+    $deadline = app_parse_date($deadlineInput);
+    if ($deadlineInput !== '' && ($deadline === null || $deadline->format('Y-m-d') < $year . '-01-01' || $deadline->format('Y-m-d') > ($year + 1) . '-12-31')) {
+        $fail(__('mileage_date_limite_invalide'), $tabUrl('reglages'));
+    }
+    $coordinates = app_parse_coordinates($_POST['coordinates'] ?? '');
+    $changes = [
+        'headquarters' => [
+            'label' => app_clean_line($_POST['headquarters'] ?? '', 300),
+            'coordinates' => $coordinates !== null ? app_format_coordinates($coordinates) : '',
+        ],
+        'missions' => app_clean_lines($_POST['missions'] ?? '', 30, 80),
+        'data_controller' => app_clean_line($_POST['data_controller'] ?? '', 200),
+        'data_contact' => app_clean_line($_POST['data_contact'] ?? '', 200),
+    ];
+} else {
+    $retention = filter_var($_POST['retention_years'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => MILEAGE_MIN_RETENTION_YEARS, 'max_range' => 50]]);
+    if ($retention === false) {
+        $fail(__('mileage_conservation_invalide', ['n' => MILEAGE_MIN_RETENTION_YEARS]), $tabUrl('reglages'));
+    }
+    $decision = app_parse_date($_POST['decision_on'] ?? null);
+    $opening = [
+        'eligible' => ($_POST['eligible'] ?? '') === '1',
+        'decision_on' => $decision?->format('Y-m-d') ?? '',
+        'decision_reference' => app_clean_line($_POST['decision_reference'] ?? '', 200),
+    ];
+    if ($opening['eligible'] && in_array('', $opening, true)) {
+        $fail(__('mileage_decision_manquante'), $tabUrl('reglages'));
+    }
+    $changes = ['retention_years' => $retention, 'signed_copy' => ($_POST['signed_copy'] ?? '') === '1', 'opening' => $opening];
+}
+$stale = false;
+update_json_file($path, static function (array $raw) use ($action, $changes, $year, $revision, $user, $impersonator, $now, &$stale): array {
+    $current = app_mileage_normalize($raw)['settings'];
+    if ($current['revision'] !== $revision) {
+        $stale = true;
+        return $raw;
+    }
+    if ($action === 'save_opening') {
+        // The author and date of the confirmation only change with what is confirmed.
+        $previous = $current['opening'];
+        $same = array_intersect_key($previous, $changes['opening']) === $changes['opening'] && $previous['confirmed_at'] !== '';
+        $changes['opening'] += !$changes['opening']['eligible']
+            ? ['confirmed_by' => '', 'confirmed_at' => '']
+            : ($same ? ['confirmed_by' => $previous['confirmed_by'], 'confirmed_at' => $previous['confirmed_at']]
+                : ['confirmed_by' => (string) ($impersonator ?? $user)['username'], 'confirmed_at' => $now]);
+    }
+    $raw['settings'] = ['revision' => $current['revision'] + 1] + $changes + (is_array($raw['settings'] ?? null) ? $raw['settings'] : []);
+    if ($action === 'save_settings') {
+        $deadline = app_parse_date($_POST['deadline'] ?? null)?->format('Y-m-d');
+        unset($raw['settings']['deadlines'][$year]);
+        if ($deadline !== null && $deadline !== $year . '-12-31') {
+            $raw['settings']['deadlines'][$year] = $deadline;
+        }
+    }
+    app_attendance_log_append([app_mileage_log_entry('settings', $year, null, $user, $impersonator)]);
+    return $raw;
+});
+if ($stale) {
+    $fail(__('mileage_version_depassee'), $tabUrl('reglages'));
+}
+app_flash(__('mileage_reglages_enregistres'));
+app_redirect($tabUrl('reglages'));

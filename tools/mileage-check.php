@@ -133,11 +133,40 @@ $data = app_mileage_normalize(['profiles' => ['u1' => $profile]])['profiles']['u
 $check('profile', ['', ['v1' => null, 'v3' => 6]], [$data['city']['coordinates'], array_column($data['vehicles'], 'power', 'id')]);
 
 $opening = ['eligible' => true, 'decision_on' => '2026-12-01', 'decision_reference' => 'CA', 'confirmed_by' => 'u1', 'confirmed_at' => '2027-01-01T10:00:00+01:00'];
-$check('open', true, app_mileage_is_open(app_mileage_normalize(['settings' => ['opening' => $opening]])));
+$privacy = ['data_controller' => 'Association', 'data_contact' => 'contact@example.org'];
+$check('open', true, app_mileage_is_open(app_mileage_normalize(['settings' => $privacy + ['opening' => $opening]])));
+$check('closed without the information of members', ['privacy'], app_mileage_opening_gaps(app_mileage_normalize(['settings' => ['opening' => $opening]])));
 foreach (array_keys($opening) as $missing) {
-    $check("closed without $missing", false, app_mileage_is_open(app_mileage_normalize(['settings' => ['opening' => array_diff_key($opening, [$missing => true])]])));
+    $check("closed without $missing", false, app_mileage_is_open(app_mileage_normalize(['settings' => $privacy + ['opening' => array_diff_key($opening, [$missing => true])]])));
 }
 $check('retention is never shortened', [6, 10], array_map(static fn (int $years): int => app_mileage_normalize(['settings' => ['retention_years' => $years]])['settings']['retention_years'], [2, 10]));
+
+// Administration page: scale as typed, dates of a year, dates used by declarations.
+$typed = [];
+foreach ($car as $row => $cells) {
+    foreach ($cells as $bracket => $value) {
+        $typed[$row][$bracket] = ['rate' => app_mileage_rate_input($value['rate']), 'fixed' => app_amount_input($value['fixed'])];
+    }
+}
+$check('typed scale', [$car, 'complete'], app_mileage_parse_table('car', $typed));
+$check('nothing typed', 'empty', app_mileage_parse_table('moped', null)[1]);
+$check('partly typed', 'partial', app_mileage_parse_table('moped', [[['rate' => '0,3']]])[1]);
+foreach (['-1', 'abc', '0'] as $value) {
+    $check("rate $value refused", 'invalid', app_mileage_parse_table('moped', [[['rate' => $value]]])[1]);
+}
+$check('fixed amount refused', 'invalid', app_mileage_parse_table('moped', [[1 => ['rate' => '0,1', 'fixed' => '-5']]])[1]);
+$dates = [['id' => 'b', 'date' => '2026-05-01'], ['id' => 'a', 'date' => '2026-02-01'], ['id' => 'c', 'date' => '2026-03-01', 'status' => 'refused'], ['id' => 'd', 'date' => '2027-01-01'], 'x'];
+$check('dates of a year', ['a', 'b'], array_column(app_mileage_year_events($dates, 2026), 'id'));
+$data = app_mileage_normalize(['declarations' => [$declaration, ['id' => 'd2', 'user_id' => 'u2', 'status' => 'accepted'] + $declaration]]);
+$check('declarations using a date', [1, 0], [app_mileage_declarations_using($data, ['e1']), app_mileage_declarations_using($data, ['e9'])]);
+$check('eligibility set and removed', ['not_eligible', false], [app_mileage_set_eligibility(['mileage' => 'eligible'], 'not_eligible')['mileage'], isset(app_mileage_set_eligibility(['mileage' => 'eligible'], 'undecided')['mileage'])]);
+
+// Dates without a location (data-cleanse.php).
+$check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
+    ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],
+    ['location' => 'Vannes', 'roadmap' => ['location_url' => 'https://www.google.com/maps/@47.6,-2.7,15z']],
+]));
+$check('dates to locate, latest first', ['d', 'b', 'a'], array_column(app_events_to_locate($dates), 'id'));
 
 // Audit journal.
 $change = app_event_log_entry($event, ['mileage' => 'not_eligible'] + $event, ['id' => 'u1', 'username' => 'a']);

@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const value = picker.querySelector("[data-place-value]");
   const status = picker.querySelector("[data-place-status]");
   const state = picker.querySelector("[data-place-state]");
-  const place = document.getElementById("event-location");
+  const place = document.getElementById(picker.dataset.placeField);
   const placeName = () => (place ? place.value.trim() : "");
   const query = picker.querySelector("[data-place-query]");
   const queryText = () => query.value.trim() || placeName();

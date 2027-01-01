@@ -173,26 +173,7 @@ app_header('Gestion des dates', $user);
             </div>
             <label for="event-location"><?= app_escape(__('lieu')) ?></label>
             <input id="event-location" name="location" maxlength="300" value="<?= app_escape((string) ($editing['location'] ?? '')) ?>">
-            <?php // Position of the place (place-picker.js), a field of the date: searched from the "Lieu" field or set on the map; the coordinates stay hidden. Folded by default; the map is drawn when it is opened. ?>
-            <?php $coordinates = app_event_coordinates($editing ?? []); ?>
-            <details class="place-picker" data-place-picker data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" data-text-none="<?= app_escape(__('position_aucune')) ?>" data-text-set="<?= app_escape(__('position_placee')) ?>" data-text-searching="<?= app_escape(__('position_recherche')) ?>" data-text-not-found="<?= app_escape(__('position_lieu_introuvable')) ?>" data-text-no-place="<?= app_escape(__('position_lieu_vide')) ?>" data-text-placed-short="<?= app_escape(__('position_placee_court')) ?>" data-text-unplaced-short="<?= app_escape(__('position_non_placee_court')) ?>">
-              <summary><?= app_escape(__('position_carte')) ?> <span class="place-picker-state" data-place-state><?= app_escape($coordinates !== null ? __('position_placee_court') : __('position_non_placee_court')) ?></span></summary>
-              <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-              <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-              <script src="<?= app_escape(app_asset_url('place-picker.js')) ?>" defer></script>
-              <div class="place-picker-body">
-                <p class="field-help"><?= app_escape(__('position_carte_aide')) ?></p>
-                <label for="event-geo-place"><?= app_escape(__('lieu_a_geolocaliser')) ?></label>
-                <input id="event-geo-place" name="geo_place" maxlength="300" placeholder="<?= app_escape(__('lieu_a_geolocaliser_exemple')) ?>" value="<?= app_escape((string) ($editing['geo_place'] ?? '')) ?>" data-place-query>
-                <input type="hidden" name="coordinates" value="<?= app_escape($coordinates !== null ? app_format_coordinates($coordinates) : '') ?>" data-place-value>
-                <div class="place-picker-actions">
-                  <button class="secondary-button compact-button" type="button" data-place-search><?= app_escape(__('localiser_lieu')) ?></button>
-                  <button class="secondary-button compact-button" type="button" data-place-clear><?= app_escape(__('retirer_position')) ?></button>
-                  <span class="field-help" data-place-status aria-live="polite"></span>
-                </div>
-                <div class="place-picker-map" data-place-map role="region" aria-label="<?= app_escape(__('position_carte')) ?>"></div>
-              </div>
-            </details>
+            <?php app_render_place_picker(app_event_coordinates($editing ?? []), (string) ($editing['geo_place'] ?? ''), __('position_carte_aide'), 'event-location'); ?>
             <label for="event-url"><?= app_escape(__('lien_dinformation')) ?></label>
             <input id="event-url" name="url" type="url" maxlength="2000" placeholder="<?= app_escape(__('https')) ?>" value="<?= app_escape((string) ($editing['url'] ?? '')) ?>">
             <label for="event-comment"><?= app_escape(__('commentaire')) ?></label>
@@ -210,6 +191,15 @@ app_header('Gestion des dates', $user);
               <strong><?= app_escape(__('suivi_logistique')) ?></strong> <?= app_escape(__('date_apparait_dans_page_logistique_contrat')) ?>
             </label>
             <?php endif; ?>
+            <?php // Once a declaration uses the date, its eligibility only changes on its own page, which asks to confirm. ?>
+            <?php $mileageLocked = $editing !== null && app_mileage_declarations_using(app_mileage_read(), [(string) $editing['id']]) > 0; ?>
+            <label for="event-mileage"><?= app_escape(__('mileage_frais')) ?></label>
+            <select id="event-mileage" name="mileage"<?= $mileageLocked ? ' disabled' : '' ?>>
+              <?php foreach (MILEAGE_ELIGIBILITY as $value => $label): ?>
+              <option value="<?= $value ?>"<?= app_event_mileage($editing ?? []) === $value ? ' selected' : '' ?>><?= app_escape(app_label($label)) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <p class="field-help"><?= app_escape($mileageLocked ? __('mileage_date_verrouillee') : __('mileage_date_aide')) ?></p>
             <?php // Formula of the date (logisticians and administrators), the same as in its Logistique page. ?>
             <?php if (app_can_manage_logistics($user)): ?>
             <?php $formulas = app_logistics_formulas(); ?>

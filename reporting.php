@@ -255,7 +255,7 @@ foreach ($sourceEvents as $event) {
         continue;
     }
     if ($view === 'carte') {
-        $point = app_event_coordinates($event) ?? app_map_coordinates(app_event_roadmap($event)['location_url']);
+        $point = app_event_position($event);
         if ($point === null) {
             $mapUnplaced++;
         } else {

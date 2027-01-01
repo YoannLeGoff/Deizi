@@ -27,6 +27,8 @@ const MILEAGE_SCALE_MAX_JUMP = 10;
 
 // Eligibility of a date ("mileage" in events.json; absent = to decide).
 const MILEAGE_ELIGIBILITY = ['undecided' => 'À décider', 'eligible' => 'Éligible', 'not_eligible' => 'Non éligible'];
+// Tabs of mileage-admin.php.
+const MILEAGE_TABS = ['eligibilite' => 'Éligibilité des dates', 'baremes' => 'Barèmes', 'reglages' => 'Réglages'];
 const MILEAGE_DECLARATION_STATUSES = ['draft', 'submitted', 'returned', 'accepted'];
 const MILEAGE_MODES = ['car', 'bus', 'none'];
 const MILEAGE_DIRECTIONS = ['round', 'out', 'back'];
@@ -432,6 +434,7 @@ function app_mileage_normalize_settings(mixed $settings): array
     $retention = $settings['retention_years'] ?? null;
     $opening = is_array($settings['opening'] ?? null) ? $settings['opening'] : [];
     return [
+        'revision' => is_int($settings['revision'] ?? null) ? $settings['revision'] : 0,
         'headquarters' => [
             'label' => app_mileage_text($settings['headquarters']['label'] ?? null),
             'coordinates' => app_parse_coordinates($coordinates) !== null ? $coordinates : '',
@@ -453,9 +456,22 @@ function app_mileage_normalize_settings(mixed $settings): array
     ];
 }
 
+// What is missing before anyone may declare: confirmations of an administrator (FR-045) and the
+// information given to members when their data is collected (FR-055).
+function app_mileage_opening_gaps(array $data): array
+{
+    $opening = $data['settings']['opening'];
+    return array_keys(array_filter([
+        'eligible' => !$opening['eligible'],
+        'decision' => $opening['decision_on'] === '' || $opening['decision_reference'] === '',
+        'confirmation' => $opening['confirmed_by'] === '' || $opening['confirmed_at'] === '',
+        'privacy' => $data['settings']['data_controller'] === '' || $data['settings']['data_contact'] === '',
+    ]));
+}
+
 function app_mileage_is_open(array $data): bool
 {
-    return $data['settings']['opening']['eligible'] && !in_array('', $data['settings']['opening'], true);
+    return app_mileage_opening_gaps($data) === [];
 }
 
 // Last day to submit the declaration of $year: 31 December unless a controller changed it.
@@ -499,4 +515,58 @@ function app_audit_log_for(array $user): array
     $entries = app_attendance_log_read(true);
     return app_can_manage_logistics($user) ? $entries
         : array_values(array_filter($entries, static fn (array $entry): bool => !app_is_mileage_log_entry($entry)));
+}
+
+// 529 => "0,529", for the fields of a scale; "" when unknown.
+function app_mileage_rate_input(?int $rate): string
+{
+    return $rate === null ? '' : number_format($rate / 1000, 3, ',', '');
+}
+
+// Reads a table of a scale as typed: [table, state], the state being 'empty', 'partial', 'complete'
+// or 'invalid' (a value that is not a positive number). Fixed amounts are typed in euros.
+function app_mileage_parse_table(string $type, mixed $input): array
+{
+    $table = [];
+    $filled = 0;
+    $invalid = false;
+    foreach (MILEAGE_SCALE_ROWS[$type] as $row) {
+        for ($bracket = 0; $bracket < 3; $bracket++) {
+            $typedRate = is_string($input[$row][$bracket]['rate'] ?? null) ? trim($input[$row][$bracket]['rate']) : '';
+            $rate = app_mileage_parse_rate($typedRate);
+            $fixed = $bracket === 1 ? app_parse_amount($input[$row][$bracket]['fixed'] ?? '') : 0;
+            $invalid = $invalid || $fixed === false || ($typedRate !== '' && ($rate === null || $rate === 0));
+            $filled += ($rate !== null ? 1 : 0) + ($bracket === 1 && is_int($fixed) ? 1 : 0);
+            $table[$row][$bracket] = ['rate' => $rate, 'fixed' => $fixed === false ? null : $fixed];
+        }
+    }
+    // Three rates and one fixed amount per row.
+    $expected = 4 * count(MILEAGE_SCALE_ROWS[$type]);
+    return [$table, $invalid ? 'invalid' : ($filled === 0 ? 'empty' : ($filled === $expected ? 'complete' : 'partial'))];
+}
+
+// Dates of the eligibility page for $year, oldest first: cancelled and refused dates are left out.
+function app_mileage_year_events(array $events, int $year): array
+{
+    $events = array_values(array_filter($events, static fn (mixed $event): bool => is_array($event)
+        && is_string($event['id'] ?? null)
+        && (int) app_parse_date($event['date'] ?? null)?->format('Y') === $year
+        && !in_array($event['status'] ?? null, ['cancelled', 'refused'], true)));
+    usort($events, 'app_compare_events');
+    return $events;
+}
+
+// Number of declarations that would lose a trip if $eventIds were no longer eligible; an accepted
+// declaration never changes.
+function app_mileage_declarations_using(array $data, array $eventIds): int
+{
+    return count(array_filter($data['declarations'], static fn (array $declaration): bool => $declaration['status'] !== 'accepted'
+        && array_intersect(array_map('strval', array_keys($declaration['trips'])), $eventIds) !== []));
+}
+
+// $event with its eligibility changed ("undecided" is not stored).
+function app_mileage_set_eligibility(array $event, string $eligibility): array
+{
+    unset($event['mileage']);
+    return $eligibility === 'undecided' ? $event : $event + ['mileage' => $eligibility];
 }

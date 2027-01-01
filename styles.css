@@ -1565,3 +1565,11 @@ a.settings-row-title:hover { color: var(--sea); }
 .languages-table textarea:focus { outline: 2px solid var(--sea); outline-offset: 1px; }
 .languages-save { position: sticky; bottom: 0; padding: 12px 0; background: var(--white); }
 @media (max-width: 760px) { .languages-bulk-columns { grid-template-columns: 1fr; } .languages-table td:first-child { width: auto; } .languages-table, .languages-table tbody, .languages-table tr, .languages-table td { display: block; } .languages-table thead { display: none; } }
+
+/* Mileage expenses (mileage-admin.php): eligibility of the dates and yearly scale. */
+.mileage-year { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; font-weight: 700; }
+.mileage-gap { display: block; margin-top: 4px; color: var(--red-dark); font-size: 11px; }
+.mileage-state-eligible { color: var(--sea); font-weight: 700; }
+.mileage-state-undecided { color: var(--red-dark); font-weight: 700; }
+.mileage-scale td { white-space: nowrap; }
+.form-stack .mileage-scale input:not([type="checkbox"]):not([type="hidden"]) { width: 84px; min-width: 0; padding: 7px 8px; }

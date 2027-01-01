@@ -67,7 +67,16 @@ const RIGHTS_MATRIX = [
     'Présences et suivi' => [
         ['Saisir les présences (tableau de présence, onglet Présences d’une date)', [false, 'Son périmètre', true, true, true]],
         ['Consulter le journal d’audit (connexions, saisies, dates, identifiants ; page et onglet des dates)', [false, false, true, true, true]],
+        ['Suivre les dates sans localisation (Configuration › Nettoyage des données)', [false, false, false, true, true]],
         ['Voir qui a saisi chaque réponse dans le tableau de présence', [false, false, true, true, true]],
+    ],
+    'Frais kilométriques' => [
+        ['Choisir l’éligibilité d’une date depuis son formulaire', [false, 'Son périmètre', true, true, true]],
+        ['Choisir l’éligibilité des dates d’une année, une par une ou par lot (page Frais kilométriques)', [false, false, false, true, true]],
+        ['Remplir et mettre en service les barèmes kilométriques', [false, false, false, true, true]],
+        ['Régler le siège, la date limite, les missions et les informations données aux membres', [false, false, false, true, true]],
+        ['Ouvrir les déclarations, régler leur conservation et l’exigence d’un exemplaire signé', [false, false, false, false, true]],
+        ['Voir les barèmes, réglages et déclarations de frais dans le journal d’audit', [false, false, false, true, true]],
     ],
     'Configuration' => [
         ['Accéder à la page Configuration', [false, 'Matrice des droits', 'Comptes, calendrier, feuille de route, historique', 'Comptes, calendrier, feuille de route, historique', true]],

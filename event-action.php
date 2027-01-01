@@ -224,12 +224,18 @@ if ($adminNote !== null && $adminNote !== '') {
     $updated['admin_note'] = $adminNote;
 }
 
+// Eligibility for mileage expenses; kept as it is when the field is missing, or locked because a
+// declaration uses the date (changed on mileage-admin.php, after a confirmation).
+$mileage = $_POST['mileage'] ?? null;
+$mileage = is_string($mileage) && isset(MILEAGE_ELIGIBILITY[$mileage])
+    && ($eventId === '' || app_mileage_declarations_using(app_mileage_read(), [$eventId]) === 0) ? $mileage : null;
+
 $found = false;
 $forbidden = false;
 $notReserved = false;
 $savedEventId = $eventId !== '' ? $eventId : bin2hex(random_bytes(16));
 $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
-$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $isScopedManager, $guestSections, $endDate, $url, $coordinates, $geoPlace, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
+$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $mileage, $isScopedManager, $guestSections, $endDate, $url, $coordinates, $geoPlace, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
     // Files of the documents: new uploads, and the files this date already had.
     $keepDocuments = static function (array $previousFiles) use ($postedDocuments): array {
         return app_roadmap_documents(array_map(
@@ -284,6 +290,9 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
             if ($adminNote === '') {
                 unset($event['admin_note']);
             }
+            if ($mileage !== null) {
+                $event = app_mileage_set_eligibility($event, $mileage);
+            }
             // The duration of earlier versions is replaced by the end time.
             unset($event['duration_minutes']);
             if ($attendance !== null) {
@@ -308,6 +317,7 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
 
     if ($eventId === '') {
         $updated['id'] = $savedEventId;
+        $updated = app_mileage_set_eligibility($updated, $mileage ?? 'undecided');
         $roadmap['qr']['image'] = $uploadedQr;
         $roadmap['documents'] = $keepDocuments([]);
         $updated['roadmap'] = $roadmap;

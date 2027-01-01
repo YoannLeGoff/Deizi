@@ -1018,7 +1018,7 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         if (!in_array($scope, $scopes, true)) {
             continue;
         }
-        $point = app_event_coordinates($event) ?? app_map_coordinates(app_event_roadmap($event)['location_url']);
+        $point = app_event_position($event);
         if ($point === null) {
             $figures['unplaced']++;
         } else {
