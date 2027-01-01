@@ -4,7 +4,7 @@
 
 | Adresse | Accès | Rôle |
 |---|---|---|
-| `index.php`, widget « Déclaration fiscale » | déclarant | État de sa déclaration et lien vers `mileage.php` |
+| `account.php?onglet=frais` | déclarant ; ancien déclarant qui a encore des données | Liens vers `mileage-profile.php` et, pour un déclarant, `mileage.php` |
 | `mileage.php?annee=AAAA` | déclarant ; ancien déclarant : ses déclarations acceptées, en lecture | Sa déclaration : « À déclarer » et « À compléter » |
 | `mileage-action.php` | déclarant, sur sa déclaration ; ancien déclarant : `delete_draft` seulement | `save`, `submit`, `delete_draft` |
 | `mileage-city.php?cp=NNNNN` | déclarant | Communes du code postal, en JSON |

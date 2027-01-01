@@ -37,7 +37,7 @@
 
 **Independent Test**: marquer des dates par lot, remplir le barème 2026, vérifier que la page est refusée à un artiste, un manager et un organisateur.
 
-- [x] T010 [US4] Créer `mileage-admin.php` : accès contrôleur, onglets, année, entrée de menu dans `lib/bootstrap.php`
+- [x] T010 [US4] Créer `mileage-admin.php` : accès contrôleur, onglets, année, entrée de menu dans `lib/bootstrap.php` (remplacée par un lien de la page Logistique, décision du 2027-01-02)
 - [x] T011 [US4] Créer `mileage-admin-action.php` : POST, CSRF, rôles et refus d'une version dépassée, selon `contracts/pages.md`
 - [x] T012 [US4] Onglet Éligibilité dans `mileage-admin.php` : filtres, compteur « À décider », dates incomplètes signalées, choix par lot (FR-033 à FR-035) ; action `set_eligibility` avec confirmation si des déclarations sont touchées (FR-036), écrivant `data-model.md` `Date de l'agenda.mileage`
 - [x] T013 [P] [US4] Champ d'éligibilité dans `manage-events.php` et `event-action.php` (FR-003), écrivant `data-model.md` `Date de l'agenda.mileage`, sans notification (research §8)
@@ -66,7 +66,7 @@
 
 ## Phase 5: User Story 1 - Déclarer ses trajets (P1) 🎯 MVP
 
-**Goal**: préparer et transmettre sa déclaration, depuis le widget de l'accueil.
+**Goal**: préparer et transmettre sa déclaration, depuis « Mon compte ».
 
 **Independent Test**: un logisticien présent à trois dates éligibles transmet sa déclaration ; dates, kilomètres et montant sont exacts.
 
@@ -75,7 +75,7 @@
 - [x] T023 [US1] Créer `mileage.php` : avertissements, deux listes, détail du calcul, renonciation (FR-007, FR-011, FR-046, FR-048)
 - [x] T024 [US1] Créer `mileage-action.php` : `save`, `submit`, `delete_draft`, copie figée et refus en cas d'impersonation, selon `data-model.md` `declarations.waiver`, `declarations.snapshot`, `declarations.membership` et `declarations.revision`
 - [x] T025 [US1] Compléter `mileage.js` : totaux et champs selon le mode ; la page reste utilisable sans lui
-- [x] T026 [US1] Widget « Déclaration fiscale » dans `index.php`, réservé aux déclarants (FR-060, FR-061)
+- [x] T026 [US1] Widget « Déclaration fiscale » dans `index.php`, réservé aux déclarants (FR-060, FR-061) ; retiré de l'accueil par la décision du 2027-01-02, remplacé par l'onglet « Frais kilométriques » de `account.php`
 
 **Checkpoint**: MVP du pilote, utilisable de la préparation à la transmission.
 

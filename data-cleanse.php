@@ -21,7 +21,7 @@ app_header('Nettoyage des données', $user);
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(__('configuration_suivi_securite_majuscules')) ?></p>
-          <?php app_page_links([['Configuration', 'settings.php'], ['Frais kilométriques', 'mileage-admin.php'], ['Logistique', 'logistics.php']]); ?>
+          <?php app_page_links([['Configuration', 'settings.php'], ['Logistique', 'logistics.php']]); ?>
         </div>
         <div class="section-heading">
           <div>

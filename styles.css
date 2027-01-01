@@ -1613,11 +1613,7 @@ a.settings-row-title:hover { color: var(--sea); }
   .mileage-document-facts { grid-template-columns: max-content minmax(0, 1fr); gap: 4px 18px; }
   .mileage-document-facts dd { margin: 0; }
 }
-/* Declaration of a member (mileage.php) and its widget on the home page. */
-.mileage-widget { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 26px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); font-size: 13px; }
-.mileage-widget h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
-.mileage-widget p { flex: 1 1 260px; margin: 0; color: var(--muted); }
-.mileage-widget a { padding: 6px 0; color: var(--sea); font-weight: 700; }
+/* Declaration of a member (mileage.php). */
 .mileage-year a[aria-current] { color: var(--white); background: var(--sea); }
 .mileage-facts, .mileage-blockers { margin: 0 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .mileage-alert { margin: 8px 0; color: var(--red-dark); font-size: 12px; line-height: 1.5; }

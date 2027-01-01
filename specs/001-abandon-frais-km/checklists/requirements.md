@@ -41,4 +41,4 @@
 - Ajout du 2027-01-01 : tableau du barème par année fiscale (FR-010, FR-013, FR-040 à FR-043) ; liste revérifiée.
 - Décision du 2027-01-01 : déclaration par année civile au lieu de la saison (FR-001 et exigences liées) ; liste revérifiée.
 - Ajout du 2027-01-01 : conformité à la législation française (FR-007, FR-026, FR-044 à FR-059) ; liste revérifiée. Cinq points juridiques restent à trancher avant l'ouverture aux membres (fin de spec.md) ; ils ne bloquent pas le plan.
-- Décision du 2027-01-01 : widget « Déclaration fiscale » réservé aux logisticiens et administrateurs dans un premier temps (FR-060 à FR-062) ; liste revérifiée.
+- Décision du 2027-01-01 : « Déclaration fiscale » réservée aux logisticiens et administrateurs dans un premier temps (FR-060 à FR-062) ; liste revérifiée.

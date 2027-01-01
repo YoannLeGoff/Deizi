@@ -190,7 +190,7 @@ La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administr
 
 Une fois ces conditions réunies, chaque logisticien ou administrateur (hors compte « Mineur ») renseigne sa ville et ses véhicules dans **Mon compte › Mes frais kilométriques** (`mileage-profile.php`). La commune est vérifiée par le serveur auprès de `geo.api.gouv.fr`, qui ne reçoit que le code postal ; si le service ne répond pas, la ville saisie est gardée sans position. Chacun peut télécharger ses données ou supprimer ville, véhicules et brouillons, même après un changement de rôle.
 
-L'encart **Déclaration fiscale** de l'accueil mène à la déclaration de l'année (`mileage.php`), que personne ne peut remplir « en tant que » quelqu'un d'autre :
+On accède aux frais kilométriques seulement depuis l'espace personnel (**Mon compte › Frais kilométriques**) et l'espace logistique (**Logistique › Frais kilométriques**), jamais depuis l'accueil ni le menu. De l'un comme de l'autre, « Ouvrir ma déclaration » mène à la déclaration de l'année (`mileage.php`), que personne ne peut remplir « en tant que » quelqu'un d'autre :
 
 - « À déclarer » : dates passées, éligibles, validées, avec un lieu et une réponse « Présent ». Pour chacune, le membre choisit sa voiture, le bus (seul le trajet jusqu'au siège compte) ou « Sans ma voiture », puis le sens, le véhicule et la mission. « À compléter » liste les dates auxquelles il manque une information.
 - Le serveur demande les distances au service d'itinéraire de l'IGN (`data.geopf.fr`), qui ne reçoit que deux positions, et les garde. Sans réponse, ou si l'arrivée calculée est à plus de 2 km du lieu, le membre saisit les kilomètres. Une distance corrigée, ou de plus de 1 500 km comptés, demande une justification.

@@ -104,7 +104,7 @@ if ($event === null):
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(__('gestion_administrative_majuscules')) ?></p>
-          <?php app_page_links([['Retour à l’agenda', 'index.php'], $listTab === 'rapport' ? null : ($showAll ? [__('saison_cours_suivantes'), $listUrl(['toutes' => ''])] : [__('afficher_aussi_saisons_passees'), $listUrl(['toutes' => '1'])]), ['Paramètres des devis', 'logistics-settings.php']]); ?>
+          <?php app_page_links([['Retour à l’agenda', 'index.php'], $listTab === 'rapport' ? null : ($showAll ? [__('saison_cours_suivantes'), $listUrl(['toutes' => ''])] : [__('afficher_aussi_saisons_passees'), $listUrl(['toutes' => '1'])]), ['Frais kilométriques', 'mileage-admin.php'], ['Paramètres des devis', 'logistics-settings.php']]); ?>
         </div>
         <div class="section-heading">
           <div>

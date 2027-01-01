@@ -4,7 +4,7 @@
 
 ## Summary
 
-Un membre prépare une déclaration par année civile à partir des dates éligibles où il était présent, renonce au remboursement, puis un contrôleur accepte ou renvoie. L'application calcule les distances avec deux services publics français et les montants avec le barème saisi par un contrôleur. La première livraison couvre les User Stories 1 à 4 et le récapitulatif ; identité externe, adhésion et reçu fiscal viennent ensuite. Dans un premier temps, seuls les logisticiens et les administrateurs peuvent déclarer, depuis un widget de l'accueil (FR-060 à FR-062).
+Un membre prépare une déclaration par année civile à partir des dates éligibles où il était présent, renonce au remboursement, puis un contrôleur accepte ou renvoie. L'application calcule les distances avec deux services publics français et les montants avec le barème saisi par un contrôleur. La première livraison couvre les User Stories 1 à 4 et le récapitulatif ; identité externe, adhésion et reçu fiscal viennent ensuite. Dans un premier temps, seuls les logisticiens et les administrateurs peuvent déclarer, depuis « Mon compte » (FR-060 à FR-062).
 
 ## Technical Context
 
@@ -71,24 +71,24 @@ mileage.js                  # choix de la commune, mise à jour de l'affichage
 tools/mileage-check.php     # vérification des règles et calculs, sans données réelles
 
 # Fichiers existants à modifier
-lib/bootstrap.php           # fichier de données autorisé, menu, journal d'audit
+lib/bootstrap.php           # fichier de données autorisé, journal d'audit
 lib/rights-matrix.php       # nouveaux droits
-account.php                 # véhicules et ville
-index.php                   # widget « Déclaration fiscale »
+account.php                 # onglet « Frais kilométriques »
+logistics.php               # lien « Frais kilométriques »
 manage-events.php, event-action.php    # éligibilité dans le formulaire d'une date
 user.php                    # suppression d'un compte
 attendance-log.php          # affichage des nouvelles entrées
 styles.css, mobile.css, lang/*.php, README.md
 ```
 
-**Structure Decision**: pages PHP à la racine et règles dans `lib/`, comme pour la Logistique. Une constante `MILEAGE_DECLARANT_ROLES`, égale à `LOGISTICS_ROLES` au départ, et une fonction `app_can_declare_mileage()` portent seules la règle du pilote ; l'accueil, « Mon compte » et les pages du déclarant l'utilisent. L'extension consiste à modifier cette constante et `RIGHTS_MATRIX` dans le même lot. Le script de publication prend déjà en compte les nouveaux fichiers de la racine et de `lib/`.
+**Structure Decision**: pages PHP à la racine et règles dans `lib/`, comme pour la Logistique. Une constante `MILEAGE_DECLARANT_ROLES`, égale à `LOGISTICS_ROLES` au départ, et une fonction `app_can_declare_mileage()` portent seules la règle du pilote ; « Mon compte » et les pages du déclarant l'utilisent. L'extension consiste à modifier cette constante et `RIGHTS_MATRIX` dans le même lot. Le script de publication prend déjà en compte les nouveaux fichiers de la racine et de `lib/`.
 
 ## Ordre de réalisation
 
 1. Règles et calculs dans `lib/mileage.php`, avec `tools/mileage-check.php`.
 2. Éligibilité et barème (User Story 4), réglages et condition d'ouverture.
 3. Véhicules et ville dans « Mon compte » (User Story 2).
-4. Déclaration, distances et widget de l'accueil (User Story 1).
+4. Déclaration, distances et accès depuis « Mon compte » (User Story 1).
 5. Contrôle, exports et récapitulatif (User Stories 3 et 6).
 6. Suppression de compte, archivage, purge, traductions, droits et README.
 

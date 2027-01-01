@@ -45,4 +45,4 @@ Cas attendus avec le tableau de [spec.md](./spec.md), pour 6 CV :
 9. **Panne** : services externes coupés, la saisie manuelle fonctionne.
 10. **Suppression d'un compte** : le profil et le brouillon disparaissent, la déclaration acceptée reste.
 11. **Téléphone** : refaire les parcours 3 à 5 à 390 px de large, dans les quatre langues.
-12. **Pilote** : le widget apparaît sur l'accueil d'un logisticien et d'un administrateur ; il est absent pour un artiste, un manager et un organisateur, qui reçoivent une erreur 403 sur `mileage.php`. Un logisticien devenu artiste garde seulement la lecture de ses déclarations acceptées, la copie et la suppression de ses données.
+12. **Pilote** : l'onglet « Frais kilométriques » de « Mon compte » apparaît pour un logisticien et un administrateur, et rien ne s'affiche sur l'accueil ; l'onglet est absent pour un artiste, un manager et un organisateur, qui reçoivent une erreur 403 sur `mileage.php`. Un logisticien devenu artiste garde seulement la lecture de ses déclarations acceptées, la copie et la suppression de ses données.

@@ -10,7 +10,7 @@
 
 **Décision du 2027-01-01** : les déclarations suivent finalement l'**année civile** (1er janvier au 31 décembre), et non la saison. Cette décision remplace la dernière phrase de la demande initiale.
 
-**Décision du 2027-01-01 (ouverture progressive)** : dans un premier temps, seuls les logisticiens et les administrateurs disposent du widget « Déclaration fiscale » dans leur interface, en complément de l'interface d'administration (FR-060 à FR-062). Dans ce document, « membre » désigne la personne qui déclare ses propres trajets ; pendant cette phase, c'est donc toujours un logisticien ou un administrateur.
+**Décision du 2027-01-01 (ouverture progressive)** : dans un premier temps, seuls les logisticiens et les administrateurs disposent de la « Déclaration fiscale » dans leur interface, en complément de l'interface d'administration (FR-060 à FR-062). **Décision du 2027-01-02** : elle n'apparaît ni sur la page d'accueil ni dans le menu ; on y accède uniquement depuis l'espace personnel (« Mon compte », onglet « Frais kilométriques ») ou l'espace logistique (page Logistique, lien « Frais kilométriques »). Dans ce document, « membre » désigne la personne qui déclare ses propres trajets ; pendant cette phase, c'est donc toujours un logisticien ou un administrateur.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -40,7 +40,7 @@ Un membre ouvre sa déclaration pour une année civile. Il y trouve une premièr
 14. **Given** une date du 20 décembre 2026 et une autre du 10 janvier 2027, de la même saison, **When** le membre ouvre sa déclaration 2026, **Then** seule la première y figure ; la seconde relève de la déclaration 2027.
 15. **Given** un trajet retenu sans mission bénévole précisée, **When** le membre transmet, **Then** la transmission est bloquée et le trajet est signalé.
 16. **Given** une déclaration 2027 non transmise, **When** le 31 décembre 2027 est passé, **Then** la transmission est fermée, sauf prolongation décidée par un contrôleur, et le membre en connaît la conséquence fiscale.
-17. **Given** la phase pilote, **When** un logisticien ou un administrateur ouvre l'accueil, **Then** il voit le widget « Déclaration fiscale », qui mène à sa propre déclaration, distincte de l'interface d'administration.
+17. **Given** la phase pilote, **When** un logisticien ou un administrateur ouvre « Mon compte », **Then** l'onglet « Frais kilométriques » mène à sa propre déclaration, distincte de l'interface d'administration, et l'accueil ne la mentionne pas.
 18. **Given** la phase pilote, **When** un artiste, un manager ou un organisateur ouvre l'accueil ou « Mon compte », **Then** rien ne mentionne la déclaration, et l'adresse directe de celle-ci lui est refusée.
 
 ---
@@ -162,7 +162,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 **Déclaration**
 
 - **FR-060**: Dans un premier temps, le système MUST réserver la déclaration de ses propres trajets, ainsi que la saisie du véhicule et de la ville, aux logisticiens et aux administrateurs. Pour les autres rôles, rien ne MUST être affiché et l'accès direct MUST être refusé.
-- **FR-061**: Le système MUST afficher sur l'accueil de ces personnes un widget « Déclaration fiscale » présentant l'année, l'état de leur déclaration, le nombre de dates « À déclarer » et « À compléter », la date limite et un lien vers la déclaration. Il s'ajoute à l'interface d'administration et ne montre que leurs propres données.
+- **FR-061**: Le système MUST donner à ces personnes un lien vers leur déclaration dans « Mon compte », onglet « Frais kilométriques », et dans l'espace logistique, et MUST NOT l'afficher sur la page d'accueil ni dans le menu. La page de la déclaration présente l'année, son état, les dates « À déclarer » et « À compléter » et la date limite. Elle s'ajoute à l'interface d'administration et ne montre que leurs propres données.
 - **FR-062**: L'extension aux autres rôles MUST être une décision explicite du mainteneur, sans reprise des données déjà saisies. Les conditions de FR-045 s'appliquent aussi pendant le pilote.
 - **FR-001**: Le système MUST permettre à chaque membre d'avoir une seule déclaration par année civile, du 1er janvier au 31 décembre, indépendamment des saisons de l'agenda.
 - **FR-002**: Le système MUST répartir les dates passées de l'année, éligibles (FR-003) et visibles par le membre, en deux listes. « À déclarer » : date validée, lieu précisé et réponse « Présent ». « À compléter » : au moins une de ces informations manque (FR-030). Les dates annulées ou refusées et celles où le membre est « Absent » MUST NOT apparaître.

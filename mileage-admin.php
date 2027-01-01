@@ -50,7 +50,7 @@ app_header('Frais kilométriques', $user);
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(mb_strtoupper(__('administration'))) ?></p>
-          <?php app_page_links([['Logistique', 'logistics.php'], ['Nettoyage des données', 'data-cleanse.php'], ['Retour à l’agenda', 'index.php']]); ?>
+          <?php app_page_links([['Logistique', 'logistics.php'], app_can_declare_mileage($user) ? [__('mileage_ouvrir_declaration'), 'mileage.php'] : null, ['Nettoyage des données', 'data-cleanse.php'], ['Retour à l’agenda', 'index.php']]); ?>
         </div>
         <div class="section-heading">
           <div>
