@@ -218,7 +218,7 @@ Dès l'acceptation, le membre obtient un récapitulatif imprimable. Quand son id
 - **FR-016**: Une déclaration, les véhicules et la ville de résidence d'un membre MUST être visibles seulement de ce membre et des contrôleurs ; ils n'apparaissent ni dans le trombinoscope ni dans les listes de membres.
 - **FR-017**: Le système MUST consigner dans le journal d'audit les transmissions, acceptations, renvois, changements d'éligibilité d'une date, changements de barème, émissions et annulations de reçus.
 - **FR-018**: Les contrôleurs MUST pouvoir consulter les déclarations par année et par état, et les exporter dans un format lisible par un tableur.
-- **FR-019**: À l'acceptation, le système MUST fournir au membre et aux contrôleurs un récapitulatif imprimable, portant la mention qu'il ne vaut pas reçu fiscal.
+- **FR-019**: Dès la transmission, puisque l'exemplaire signé est demandé avant l'acceptation (FR-059), le système MUST fournir au membre et aux contrôleurs un récapitulatif imprimable, portant la mention qu'il ne vaut pas reçu fiscal.
 
 **Identité et adhésion**
 

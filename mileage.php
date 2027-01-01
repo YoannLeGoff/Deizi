@@ -57,6 +57,10 @@ app_header(__('mileage_declaration_titre'), $user);
         <section class="management-panel">
           <p><?= app_escape($status === 'accepted' ? __('mileage_acceptee_aide') : __('mileage_transmise_aide')) ?></p>
           <?php app_render_mileage_snapshot($declaration); ?>
+          <?php if (app_mileage_can_print($user, $declaration)): ?>
+          <?php if ($status === 'submitted' && $settings['signed_copy']): ?><p><?= app_escape(__('mileage_exemplaire_a_remettre')) ?></p><?php endif; ?>
+          <div class="form-actions"><a class="secondary-button" href="mileage-print.php?id=<?= rawurlencode($declaration['id']) ?>"><?= app_escape(__('mileage_imprimer_recapitulatif')) ?></a></div>
+          <?php endif; ?>
         </section>
 
         <?php elseif (!app_mileage_is_open($data)): ?>

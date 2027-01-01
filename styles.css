@@ -1581,6 +1581,36 @@ a.settings-row-title:hover { color: var(--sea); }
 .log-table td:has(.mileage-trip-cell) { min-width: 190px; }
 .mileage-excluded td { color: var(--muted); }
 .mileage-excluded strong { text-decoration: line-through; }
+/* Printable summary (mileage-print.php). */
+.mileage-document { max-width: 210mm; margin-inline: auto; }
+.mileage-document h2 { display: block; margin: 18px 0 8px; font-size: 22px; line-height: 1.25; }
+.mileage-document-issuer { margin: 0; font-size: 13px; line-height: 1.5; }
+.mileage-document-notice { margin: 0 0 16px; font-size: 13px; font-weight: 700; }
+.mileage-document-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; margin: 0 0 16px; font-size: 13px; line-height: 1.5; }
+.mileage-document-facts dt { color: var(--muted); }
+.mileage-document-facts dd { margin: 0; overflow-wrap: anywhere; }
+.mileage-document-attestations { margin: 0 0 18px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+.mileage-signature { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.mileage-signature p { min-height: 90px; margin: 0; padding-top: 6px; border-top: 1px solid var(--ink); font-size: 12px; }
+@media (max-width: 760px) { .mileage-document-facts { grid-template-columns: 1fr; gap: 2px; } .mileage-document-facts dd { margin-bottom: 8px; } }
+@media print {
+  .mileage-document { max-width: none; margin-bottom: 0; padding: 0; background: #fff; border: 0; }
+  /* No blank page after the signature. */
+  :is(.app-main, .management-section):has(.mileage-document) { min-height: 0; padding-bottom: 0; }
+  /* The signature never goes alone on a page: one block with the totals and the waiver. */
+  .mileage-document .mileage-closing { padding-top: 12px; break-inside: avoid; }
+  .mileage-document :is(.mileage-gap, .log-sub) { margin-top: 1px; font-size: 9px; }
+  .mileage-document .mileage-totals li { padding: 5px 0; }
+  .mileage-document .muted-copy { margin: 4px 0; font-size: 11px; }
+  .mileage-document-attestations { margin-bottom: 12px; }
+  .mileage-document .log-scroll { overflow: visible; }
+  .mileage-document .log-table { font-size: 10px; }
+  .mileage-document .log-table thead { display: table-header-group; }
+  .mileage-document .log-table th, .mileage-document .log-table td { padding: 5px 6px; }
+  .mileage-document tr { break-inside: avoid; }
+  .mileage-document-facts { grid-template-columns: max-content minmax(0, 1fr); gap: 4px 18px; }
+  .mileage-document-facts dd { margin: 0; }
+}
 /* Declaration of a member (mileage.php) and its widget on the home page. */
 .mileage-widget { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 26px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); font-size: 13px; }
 .mileage-widget h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }

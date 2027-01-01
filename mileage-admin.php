@@ -240,6 +240,7 @@ app_header('Frais kilométriques', $user);
                     <?php endif; ?>
 <?php
           }); ?>
+          <div class="form-actions"><a class="secondary-button" href="mileage-print.php?id=<?= rawurlencode($reviewed['id']) ?>"><?= app_escape(__('mileage_imprimer_recapitulatif')) ?></a></div>
           <?php endif; ?>
         </section>
 

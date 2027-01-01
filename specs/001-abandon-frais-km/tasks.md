@@ -102,7 +102,7 @@
 
 **Independent Test**: l'imprimer depuis une déclaration acceptée ; un autre membre reçoit une erreur 404.
 
-- [ ] T031 [US6] Créer `mileage-print.php` : récapitulatif, texte de renonciation, zone de signature, mention « ne vaut pas reçu fiscal » (FR-019)
+- [x] T031 [US6] Créer `mileage-print.php` : récapitulatif, texte de renonciation, zone de signature, mention « ne vaut pas reçu fiscal » (FR-019)
 
 ---
 

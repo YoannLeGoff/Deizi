@@ -1166,8 +1166,8 @@ function app_render_mileage_totals(array $totals, array $vehicles, array $scale)
 }
 
 // Declaration as submitted (frozen copy), for the member and the controllers. $tripExtra(trip) adds
-// to the cell of a trip.
-function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = null): void
+// to the cell of a trip; $closing() adds after the waiver, in the block that stays on one page.
+function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = null, ?callable $closing = null): void
 {
     $snapshot = $declaration['snapshot'] ?? [];
     $waiver = $declaration['waiver'] ?? [];
@@ -1197,7 +1197,7 @@ function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = 
                 <tr<?= $excluded ? ' class="mileage-excluded"' : '' ?>>
                   <td><?= app_escape(app_parse_date($trip['date'])?->format('d/m/Y') ?? '') ?></td>
                   <td>
-                    <strong class="mileage-trip-cell"><?= app_escape($trip['title']) ?></strong><br><?= app_escape(app_label(MILEAGE_MODE_LABELS[$trip['mode']])) ?><?php if ($moves): ?> · <?= app_escape(($trip['departure']['name'] ?? '') . ' → ' . $trip['arrival']) ?> · <?= app_escape(app_label(MILEAGE_DIRECTION_LABELS[$trip['direction']])) ?><?php endif; ?>
+                    <strong class="mileage-trip-cell"><?= app_escape($trip['title']) ?></strong><br><?= app_escape(app_label(MILEAGE_MODE_LABELS[$trip['mode']])) ?><?php if ($moves): ?> · <?= app_escape(($trip['departure']['name'] ?? '') . ' → ' . $trip['arrival']) ?> · <?= app_escape(app_label(MILEAGE_DIRECTION_LABELS[$trip['direction']])) ?><?php if (count($vehicles) > 1 && $vehicle !== null): ?> · <?= app_escape($vehicle['label']) ?><?php endif; ?><?php endif; ?>
                     <?php if ($excluded): ?><span class="mileage-gap"><?= app_escape(__('mileage_ecarte') . ' ' . $trip['excluded']['reason']) ?></span><?php endif; ?>
                     <?php if ($tripExtra !== null) { $tripExtra($trip); } ?>
                   </td>
@@ -1209,6 +1209,7 @@ function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = 
               </tbody>
             </table>
           </div>
+          <div class="mileage-closing">
           <?php app_render_mileage_totals($totals, $vehicles, $scale); ?>
           <?php if ($waiver !== []): ?>
           <blockquote class="mileage-waiver" lang="fr"><?= app_escape((string) ($waiver['text'] ?? '')) ?></blockquote>
@@ -1216,6 +1217,8 @@ function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = 
           <?php if ($signed !== false): ?><p class="muted-copy"><?= app_escape(__('mileage_signee_le', ['name' => (string) ($waiver['name'] ?? ''), 'time' => $signed->setTimezone(new DateTimeZone('Europe/Paris'))->format('d/m/Y H:i')])) ?></p><?php endif; ?>
           <?php if (($waiver['amount'] ?? $totals['amount']) !== $totals['amount']): ?><p class="muted-copy"><?= app_escape(__('mileage_montant_signe', ['amount' => app_format_amount($waiver['amount'])])) ?></p><?php endif; ?>
           <?php endif; ?>
+          <?php if ($closing !== null) { $closing(); } ?>
+          </div>
 <?php
 }
 
@@ -1225,6 +1228,15 @@ function app_render_mileage_snapshot(array $declaration, ?callable $tripExtra = 
 function app_mileage_can_review(array $user, array $declaration, ?array $impersonator): bool
 {
     return in_array($user['role'] ?? null, LOGISTICS_ROLES, true) && $impersonator === null && $declaration['user_id'] !== (string) $user['id'];
+}
+
+// Whether $user may print a declaration: submitted or accepted, theirs or as a controller. A former
+// declarant only keeps the accepted ones.
+function app_mileage_can_print(array $user, array $declaration): bool
+{
+    $allowed = in_array($user['role'] ?? null, LOGISTICS_ROLES, true)
+        || ($declaration['user_id'] === (string) $user['id'] && ($declaration['status'] === 'accepted' || app_can_declare_mileage($user)));
+    return $allowed && $declaration['snapshot'] !== null && in_array($declaration['status'], ['submitted', 'accepted'], true);
 }
 
 // Totals of the trips of a frozen copy that are not set aside. $distance(trip) gives the one-way

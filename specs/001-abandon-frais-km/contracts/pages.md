@@ -8,7 +8,7 @@
 | `mileage.php?annee=AAAA` | déclarant ; ancien déclarant : ses déclarations acceptées, en lecture | Sa déclaration : « À déclarer » et « À compléter » |
 | `mileage-action.php` | déclarant, sur sa déclaration ; ancien déclarant : `delete_draft` seulement | `save`, `submit`, `delete_draft` |
 | `mileage-city.php?cp=NNNNN` | déclarant | Communes du code postal, en JSON |
-| `mileage-print.php?id=…` | membre concerné, contrôleur | Récapitulatif et renonciation |
+| `mileage-print.php?id=…` | membre concerné, contrôleur ; déclaration transmise ou acceptée ; jamais « en tant que » | Récapitulatif et renonciation |
 | `mileage-admin.php?onglet=eligibilite` | contrôleur | Dates de l'année, filtres, case « Éligible » par date |
 | `mileage-admin.php?onglet=declarations` | contrôleur | Liste, détail, contrôle |
 | `mileage-admin.php?onglet=baremes` | contrôleur | Tableau par année |

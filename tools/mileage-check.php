@@ -260,6 +260,11 @@ $check('controls someone else', true, app_mileage_can_review($controller, $submi
 $check('never their own', false, app_mileage_can_review($member, $submitted, null));
 $check('never for someone else', false, app_mileage_can_review($controller, $submitted, ['id' => 'u3']));
 $check('not an organizer', false, app_mileage_can_review(['role' => 'organizer'] + $controller, $submitted, null));
+foreach (['submitted' => [true, true, false], 'accepted' => [true, true, true], 'returned' => [false, false, false]] as $status => $expected) {
+    $check("print, $status: member, controller, former declarant", $expected, array_map(static fn (array $who): bool => app_mileage_can_print($who, ['status' => $status] + $submitted), [$member, $controller, ['role' => 'musician'] + $member]));
+}
+$check('print: someone else', false, app_mileage_can_print(['id' => 'u9', 'role' => 'organizer'], ['status' => 'accepted'] + $submitted));
+$check('print: never submitted', false, app_mileage_can_print($member, ['snapshot' => null] + $submitted));
 $alerts = static fn (array $changes = [], ?array $dates = null, array $declaration = [], ?array $who = null): array => app_mileage_review_alerts(app_mileage_normalize(array_replace_recursive($stored, $changes)), $declaration + $submitted, $who ?? $member, $dates ?? $agenda, $today);
 $check('nothing to check', [[], [], 7741], [$alerts()['trips'], $alerts()['general'], $alerts()['current']]);
 $check('date deleted', ['e1' => ['gone']], $alerts([], [$agenda[1]])['trips']);
