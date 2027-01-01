@@ -41,37 +41,35 @@ if ($action === 'set_eligibility') {
         }
     }
     $url = $tabUrl('eligibilite') . ($filters !== [] ? '&' . http_build_query($filters) : '');
-    $eligibility = $_POST['eligibility'] ?? null;
-    $ids = is_array($_POST['events'] ?? null) ? array_values(array_filter($_POST['events'], 'is_string')) : [];
-    if (!is_string($eligibility) || !isset(MILEAGE_ELIGIBILITY[$eligibility])) {
-        http_response_code(400);
-        exit(__('demande_invalide_phrase'));
+    // Each line sends what was changed on it, "add" or "remove", and nothing when left as shown: the
+    // changes made by someone else in the meantime stay.
+    $asked = is_array($_POST['dates'] ?? null) ? $_POST['dates'] : [];
+    $changes = [];
+    foreach (app_mileage_year_events(read_json_file(app_data_path('events.json')), $year) as $event) {
+        $isEligible = app_event_mileage($event) === 'eligible';
+        $change = $asked[$event['id']] ?? '';
+        if ($change === 'add' && !$isEligible || $change === 'remove' && $isEligible) {
+            $changes[$event['id']] = $change === 'add' ? 'eligible' : 'not_eligible';
+        }
     }
-    // Only the dates whose eligibility really changes.
-    $ids = array_values(array_map(
-        static fn (array $event): string => $event['id'],
-        array_filter(
-            app_mileage_year_events(read_json_file(app_data_path('events.json')), $year),
-            static fn (array $event): bool => in_array($event['id'], $ids, true) && app_event_mileage($event) !== $eligibility
-        )
-    ));
-    if ($ids === []) {
+    if ($changes === []) {
         $fail(__('mileage_aucune_date_choisie'), $url);
     }
-    $used = $eligibility === 'eligible' ? 0 : app_mileage_declarations_using(app_mileage_read(), $ids);
+    $removed = array_map('strval', array_keys($changes, 'not_eligible', true));
+    $used = app_mileage_declarations_using(app_mileage_read(), $removed);
     if ($used > 0 && ($_POST['confirmed'] ?? '') !== (string) $used) {
         // Asked on the page; asked again if the number changed in the meantime.
-        $_SESSION['mileage_confirm'] = ['year' => $year, 'eligibility' => $eligibility, 'events' => $ids, 'used' => $used, 'filters' => $filters];
+        $_SESSION['mileage_confirm'] = ['year' => $year, 'changes' => $changes, 'used' => $used, 'filters' => $filters];
         app_redirect($url);
     }
     $changed = 0;
-    update_json_file(app_data_path('events.json'), static function (array $events) use ($ids, $eligibility, $user, $impersonator, &$changed): array {
+    update_json_file(app_data_path('events.json'), static function (array $events) use ($changes, $user, $impersonator, &$changed): array {
         $entries = [];
         foreach ($events as $index => $event) {
-            if (!is_array($event) || !in_array($event['id'] ?? null, $ids, true)) {
+            if (!is_array($event) || !isset($changes[$event['id'] ?? ''])) {
                 continue;
             }
-            $events[$index] = app_mileage_set_eligibility($event, $eligibility);
+            $events[$index] = app_mileage_set_eligibility($event, $changes[$event['id']]);
             $entry = app_event_log_entry($event, $events[$index], $user, $impersonator);
             if ($entry !== null) {
                 $entries[] = $entry;
@@ -81,7 +79,7 @@ if ($action === 'set_eligibility') {
         app_attendance_log_append($entries);
         return $events;
     });
-    app_flash(__n('mileage_date_enregistree', 'mileage_dates_enregistrees', $changed, ['state' => app_label(MILEAGE_ELIGIBILITY[$eligibility])]));
+    app_flash(__n('mileage_date_enregistree', 'mileage_dates_enregistrees', $changed));
     app_redirect($url);
 }
 

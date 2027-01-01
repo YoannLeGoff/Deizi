@@ -1569,11 +1569,44 @@ a.settings-row-title:hover { color: var(--sea); }
 /* Mileage expenses (mileage-admin.php): eligibility of the dates and yearly scale. */
 .mileage-year { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; font-weight: 700; }
 .mileage-gap { display: block; margin-top: 4px; color: var(--red-dark); font-size: 11px; }
-.mileage-state-eligible { color: var(--sea); font-weight: 700; }
-.mileage-state-undecided { color: var(--red-dark); font-weight: 700; }
+.mileage-eligible { display: inline-flex; align-items: center; gap: 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
 .mileage-scale td { white-space: nowrap; }
 .form-stack .mileage-scale input:not([type="checkbox"]):not([type="hidden"]) { width: 84px; min-width: 0; padding: 7px 8px; }
 /* Vehicles and town ("Mon compte"). */
 .mileage-privacy { max-width: 640px; margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
 .mileage-privacy > summary { color: var(--sea); font-weight: 700; cursor: pointer; }
 .account-self fieldset.form-stack { padding-bottom: 16px; }
+/* Declaration of a member (mileage.php) and its widget on the home page. */
+.mileage-widget { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 26px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); font-size: 13px; }
+.mileage-widget h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+.mileage-widget p { flex: 1 1 260px; margin: 0; color: var(--muted); }
+.mileage-widget a { padding: 6px 0; color: var(--sea); font-weight: 700; }
+.mileage-year a[aria-current] { color: var(--white); background: var(--sea); }
+.mileage-facts, .mileage-blockers { margin: 0 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.mileage-alert { margin: 8px 0; color: var(--red-dark); font-size: 12px; line-height: 1.5; }
+.mileage-trip { min-width: 0; margin: 16px 0 0; padding: 12px 14px 14px; border: 1px solid var(--line); }
+.mileage-trip legend { padding: 0 5px; font-size: 12px; font-weight: 700; }
+.mileage-trip-title { margin: 0 0 10px; font-weight: 700; overflow-wrap: anywhere; }
+.mileage-trip-title span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.mileage-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mileage-modes label { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 3px; font-size: 13px; cursor: pointer; }
+.mileage-modes label:has(:checked) { background: var(--foam); border-color: var(--sea); font-weight: 700; }
+/* Nothing else to fill in without one's own car, or before a mode is chosen. */
+.mileage-trip:not(:has(.mileage-modes :is([value="car"], [value="bus"]):checked)) .mileage-trip-fields { display: none; }
+.mileage-trip-fields { margin-top: 10px; }
+.mileage-trip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 6px 14px; }
+.mileage-trip-grid > div { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.mileage-trip-grid :is(input, select) { width: 100%; min-width: 0; }
+.mileage-correct > summary { padding: 8px 0; color: var(--sea); font-size: 12px; font-weight: 700; cursor: pointer; }
+.mileage-detail { margin: 10px 0 0; font-size: 13px; line-height: 1.6; }
+.mileage-incomplete { margin: 0; padding: 0; list-style: none; }
+.mileage-incomplete a { color: var(--sea); font-weight: 600; text-decoration: underline; }
+.mileage-incomplete li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.mileage-totals { margin: 0 0 14px; padding: 0; list-style: none; font-size: 13px; }
+.mileage-totals li { display: grid; grid-template-columns: minmax(70px, 1fr) minmax(0, 3fr) auto; gap: 4px 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.mileage-totals .mileage-total { font-size: 15px; font-weight: 700; }
+.mileage-waiver { margin: 14px 0; padding: 12px 16px; background: var(--foam); border-left: 3px solid var(--sea); font-size: 14px; line-height: 1.5; }
+.mileage-sign label { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; font-size: 13px; line-height: 1.5; }
+.mileage-sign input { flex: none; margin-top: 3px; }
+.mileage-status + .form-actions .primary-button { margin-top: 0; }
+.mileage-status { min-height: 20px; margin: 10px 0; font-size: 12px; font-weight: 700; }

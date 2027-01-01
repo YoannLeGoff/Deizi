@@ -77,6 +77,7 @@ const RIGHTS_MATRIX = [
         ['Régler le siège, la date limite, les missions et les informations données aux membres', [false, false, false, true, true]],
         ['Ouvrir les déclarations, régler leur conservation et l’exigence d’un exemplaire signé', [false, false, false, false, true]],
         ['Renseigner ses véhicules et sa ville (Mon compte, une fois les déclarations ouvertes ; sauf comptes « Mineur »)', [false, false, false, true, true]],
+        ['Déclarer ses propres trajets et renoncer à leur remboursement (jamais « en tant que » ; sauf comptes « Mineur »)', [false, false, false, true, true]],
         ['Voir les barèmes, réglages et déclarations de frais dans le journal d’audit', [false, false, false, true, true]],
     ],
     'Configuration' => [

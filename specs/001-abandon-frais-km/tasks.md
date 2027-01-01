@@ -70,12 +70,12 @@
 
 **Independent Test**: un logisticien présent à trois dates éligibles transmet sa déclaration ; dates, kilomètres et montant sont exacts.
 
-- [ ] T021 [US1] Calculer et mettre en cache une distance dans `lib/mileage.php`, avec rejet d'une arrivée à plus de 2 km (research §1, FR-005, FR-057), selon `data-model.md` `distances` et `Trajet.computed`
-- [ ] T022 [US1] Contrôler une déclaration avant transmission dans `lib/mileage.php` et couvrir chaque refus dans `tools/mileage-check.php`, selon `data-model.md` `Trajet.mode`, `Trajet.vehicle_id`, `Trajet.mission`, `Trajet.reason` et les conditions de `data-model.md` « Changements d'état »
-- [ ] T023 [US1] Créer `mileage.php` : avertissements, deux listes, détail du calcul, renonciation (FR-007, FR-011, FR-046, FR-048)
-- [ ] T024 [US1] Créer `mileage-action.php` : `save`, `submit`, `delete_draft`, copie figée et refus en cas d'impersonation, selon `data-model.md` `declarations.waiver`, `declarations.snapshot`, `declarations.membership` et `declarations.revision`
-- [ ] T025 [US1] Compléter `mileage.js` : totaux et champs selon le mode ; la page reste utilisable sans lui
-- [ ] T026 [US1] Widget « Déclaration fiscale » dans `index.php`, réservé aux déclarants (FR-060, FR-061)
+- [x] T021 [US1] Calculer et mettre en cache une distance dans `lib/mileage.php`, avec rejet d'une arrivée à plus de 2 km (research §1, FR-005, FR-057), selon `data-model.md` `distances` et `Trajet.computed`
+- [x] T022 [US1] Contrôler une déclaration avant transmission dans `lib/mileage.php` et couvrir chaque refus dans `tools/mileage-check.php`, selon `data-model.md` `Trajet.mode`, `Trajet.vehicle_id`, `Trajet.mission`, `Trajet.reason` et les conditions de `data-model.md` « Changements d'état »
+- [x] T023 [US1] Créer `mileage.php` : avertissements, deux listes, détail du calcul, renonciation (FR-007, FR-011, FR-046, FR-048)
+- [x] T024 [US1] Créer `mileage-action.php` : `save`, `submit`, `delete_draft`, copie figée et refus en cas d'impersonation, selon `data-model.md` `declarations.waiver`, `declarations.snapshot`, `declarations.membership` et `declarations.revision`
+- [x] T025 [US1] Compléter `mileage.js` : totaux et champs selon le mode ; la page reste utilisable sans lui
+- [x] T026 [US1] Widget « Déclaration fiscale » dans `index.php`, réservé aux déclarants (FR-060, FR-061)
 
 **Checkpoint**: MVP du pilote, utilisable de la préparation à la transmission.
 

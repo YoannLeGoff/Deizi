@@ -55,14 +55,16 @@ app_header('Frais kilométriques', $user);
         <?php if ($tab === 'eligibilite'): ?>
         <?php
             $events = app_mileage_year_events(read_json_file(app_data_path('events.json')), $year);
-            $undecided = count(array_filter($events, static fn (array $event): bool => app_event_mileage($event) === 'undecided'));
-            $filterState = is_string($_GET['etat'] ?? null) && isset(MILEAGE_ELIGIBILITY[$_GET['etat']]) ? $_GET['etat'] : '';
+            $eligibleCount = count(array_filter($events, static fn (array $event): bool => app_event_mileage($event) === 'eligible'));
+            // A date nobody decided about counts as not eligible here: its box is not ticked.
+            $states = array_diff_key(MILEAGE_ELIGIBILITY, ['undecided' => true]);
+            $filterState = is_string($_GET['etat'] ?? null) && isset($states[$_GET['etat']]) ? $_GET['etat'] : '';
             $statuses = array_diff_key(app_statuses(), ['cancelled' => true, 'refused' => true]);
             $filterStatus = is_string($_GET['statut'] ?? null) && isset($statuses[$_GET['statut']]) ? $_GET['statut'] : '';
             $sectionLabels = app_section_labels();
             $filterSection = is_string($_GET['section'] ?? null) && isset($sectionLabels[$_GET['section']]) ? $_GET['section'] : '';
             $sectionLeaves = app_expand_sections($filterSection !== '' ? [$filterSection] : []);
-            $shown = array_values(array_filter($events, static fn (array $event): bool => ($filterState === '' || app_event_mileage($event) === $filterState)
+            $shown = array_values(array_filter($events, static fn (array $event): bool => ($filterState === '' || (app_event_mileage($event) === 'eligible') === ($filterState === 'eligible'))
                 && ($filterStatus === '' || ($event['status'] ?? 'pending') === $filterStatus)
                 && ($filterSection === '' || array_intersect($sectionLeaves, app_event_leaves($event)) !== [])));
             $filters = array_filter(['etat' => $filterState, 'statut' => $filterStatus, 'section' => $filterSection], static fn (string $value): bool => $value !== '');
@@ -72,17 +74,16 @@ app_header('Frais kilométriques', $user);
         <?php if (is_array($confirm) && $confirm['year'] === $year): ?>
         <section class="management-panel" role="alert" aria-labelledby="mileage-confirm-title">
           <h2 class="detail-heading" id="mileage-confirm-title"><?= app_escape(__('mileage_confirmer_titre')) ?></h2>
-          <p><?= app_escape(__n('mileage_confirmer_une', 'mileage_confirmer_plusieurs', $confirm['used'], ['state' => app_label(MILEAGE_ELIGIBILITY[$confirm['eligibility']])])) ?></p>
+          <p><?= app_escape(__n('mileage_confirmer_une', 'mileage_confirmer_plusieurs', $confirm['used'])) ?></p>
           <ul>
             <?php foreach ($events as $event): ?>
-            <?php if (in_array($event['id'], $confirm['events'], true)): ?><li><?= app_escape($formatDate($event['date']) . ' — ' . ($event['title'] ?? '')) ?></li><?php endif; ?>
+            <?php if (($confirm['changes'][$event['id']] ?? '') === 'not_eligible'): ?><li><?= app_escape($formatDate($event['date']) . ' — ' . ($event['title'] ?? '')) ?></li><?php endif; ?>
             <?php endforeach; ?>
           </ul>
           <form method="post" action="mileage-admin-action.php" class="form-actions">
             <?php $hidden('set_eligibility'); ?>
-            <input type="hidden" name="eligibility" value="<?= app_escape($confirm['eligibility']) ?>">
             <input type="hidden" name="confirmed" value="<?= (int) $confirm['used'] ?>">
-            <?php foreach ($confirm['events'] as $id): ?><input type="hidden" name="events[]" value="<?= app_escape($id) ?>"><?php endforeach; ?>
+            <?php foreach ($confirm['changes'] as $id => $state): ?><input type="hidden" name="dates[<?= app_escape((string) $id) ?>]" value="<?= $state === 'eligible' ? 'add' : 'remove' ?>"><?php endforeach; ?>
             <?php foreach ($confirm['filters'] as $name => $value): ?><input type="hidden" name="<?= app_escape($name) ?>" value="<?= app_escape($value) ?>"><?php endforeach; ?>
             <button class="primary-button" type="submit"><?= app_escape(__('mileage_confirmer')) ?></button>
             <a class="secondary-button" href="<?= app_escape($tabUrl('eligibilite', $year) . ($filters !== [] ? '&' . http_build_query($filters) : '')) ?>"><?= app_escape(__('annuler')) ?></a>
@@ -93,14 +94,13 @@ app_header('Frais kilométriques', $user);
         <section class="management-panel detail-panel has-tabs">
           <p class="muted-copy"><?= app_escape(__('mileage_eligibilite_aide')) ?></p>
           <p>
-            <strong><?= app_escape(__n('mileage_a_decider_une', 'mileage_a_decider_plusieurs', $undecided, ['total' => count($events)])) ?></strong>
-            <?php if ($undecided > 0 && $filterState !== 'undecided'): ?><a class="page-switch" href="<?= app_escape($tabUrl('eligibilite', $year) . '&etat=undecided') ?>"><?= app_escape(__('mileage_afficher_a_decider')) ?></a><?php endif; ?>
+            <strong><?= app_escape(__n('mileage_eligible_une', 'mileage_eligibles_plusieurs', $eligibleCount, ['total' => count($events)])) ?></strong>
           </p>
           <form method="get" action="mileage-admin.php" class="log-filters">
             <input type="hidden" name="onglet" value="eligibilite">
             <input type="hidden" name="annee" value="<?= $year ?>">
             <?php foreach ([
-                ['etat', __('mileage_eligibilite'), array_map('app_label', MILEAGE_ELIGIBILITY), $filterState, __('mileage_tous_etats')],
+                ['etat', __('mileage_eligibilite'), array_map('app_label', $states), $filterState, __('mileage_tous_etats')],
                 ['statut', __('statut'), $statuses, $filterStatus, __('tous_statuts')],
                 ['section', __('section'), $sectionLabels, $filterSection, __('toutes_sections')],
             ] as [$name, $label, $options, $selected, $all]): ?>
@@ -130,9 +130,8 @@ app_header('Frais kilométriques', $user);
               <table class="log-table">
                 <thead>
                   <tr>
-                    <th scope="col"><input type="checkbox" aria-label="<?= app_escape(__('mileage_tout_selectionner')) ?>" onclick="this.form.querySelectorAll('[name=\'events[]\']').forEach((box) => { box.checked = this.checked; });"></th>
+                    <th scope="col"><label class="mileage-eligible"><input type="checkbox" title="<?= app_escape(__('mileage_tout_selectionner')) ?>" aria-label="<?= app_escape(__('mileage_tout_selectionner')) ?>" onclick="this.form.querySelectorAll('tbody [type=checkbox]').forEach((box) => { box.checked = this.checked; });"> <?= app_escape(__('mileage_eligible')) ?></label></th>
                     <th scope="col"><?= app_escape(__('date')) ?></th>
-                    <th scope="col"><?= app_escape(__('mileage_eligibilite')) ?></th>
                     <th scope="col"><?= app_escape(__('lieu')) ?></th>
                     <th scope="col"><?= app_escape(__('statut')) ?></th>
                     <th scope="col"><?= app_escape(__('sections')) ?></th>
@@ -149,12 +148,9 @@ app_header('Frais kilométriques', $user);
                       $gaps = array_filter([$location === '' ? __('mileage_lieu_manquant') : '', in_array($status, ['lead', 'pending'], true) ? __('mileage_date_non_validee') : '']);
                   ?>
                   <tr>
-                    <td><input type="checkbox" name="events[]" value="<?= app_escape($event['id']) ?>" aria-label="<?= app_escape(__('mileage_selectionner_date', ['title' => (string) ($event['title'] ?? '')])) ?>"></td>
-                    <td><a class="log-event-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? '')) ?></a><span class="log-sub"><?= app_escape($formatDate($event['date']) . (!empty($event['end_date']) ? ' – ' . $formatDate((string) $event['end_date']) : '')) ?></span></td>
-                    <td>
-                      <span class="mileage-state-<?= $state ?>"><?= app_escape(app_label(MILEAGE_ELIGIBILITY[$state])) ?></span>
-                      <?php if ($gaps !== []): ?><span class="mileage-gap"><?= app_escape(implode(' · ', $gaps)) ?> <a href="manage-events.php?edit=<?= rawurlencode($event['id']) ?>"><?= app_escape(__('mileage_completer')) ?></a></span><?php endif; ?>
-                    </td>
+                    <?php // The box replaces the hidden field when ticked: see mileage-admin-action.php. ?>
+                    <td><label class="mileage-eligible"><input type="hidden" name="dates[<?= app_escape($event['id']) ?>]" value="<?= $state === 'eligible' ? 'remove' : '' ?>"><input type="checkbox" name="dates[<?= app_escape($event['id']) ?>]" value="<?= $state === 'eligible' ? '' : 'add' ?>"<?= $state === 'eligible' ? ' checked' : '' ?> aria-label="<?= app_escape(__('mileage_selectionner_date', ['title' => (string) ($event['title'] ?? '')])) ?>"></label></td>
+                    <td><a class="log-event-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? '')) ?></a><span class="log-sub"><?= app_escape($formatDate($event['date']) . (!empty($event['end_date']) ? ' – ' . $formatDate((string) $event['end_date']) : '')) ?></span><?php if ($gaps !== []): ?><span class="mileage-gap"><?= app_escape(implode(' · ', $gaps)) ?> <a href="manage-events.php?edit=<?= rawurlencode($event['id']) ?>"><?= app_escape(__('mileage_completer')) ?></a></span><?php endif; ?></td>
                     <td><?= app_escape($location !== '' ? $location : '—') ?></td>
                     <td><span class="status-badge status-badge-<?= app_escape($status) ?>"><?= app_escape($statuses[$status]) ?></span></td>
                     <td><?= app_escape(app_describe_sections(is_array($event['sections'] ?? null) ? array_filter($event['sections'], 'is_string') : [])) ?></td>
@@ -166,9 +162,7 @@ app_header('Frais kilométriques', $user);
             </div>
             <p class="field-help"><?= app_escape(__('mileage_lot_aide')) ?></p>
             <div class="form-actions">
-              <button class="primary-button" type="submit" name="eligibility" value="eligible"><?= app_escape(__('mileage_eligible')) ?></button>
-              <button class="secondary-button" type="submit" name="eligibility" value="not_eligible"><?= app_escape(__('mileage_non_eligible')) ?></button>
-              <button class="secondary-button" type="submit" name="eligibility" value="undecided"><?= app_escape(__('mileage_a_decider')) ?></button>
+              <button class="primary-button" type="submit"><?= app_escape(__('enregistrer')) ?></button>
             </div>
           </form>
           <?php endif; ?>

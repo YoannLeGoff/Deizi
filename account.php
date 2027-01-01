@@ -122,8 +122,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 
     $postcode = app_clean_line($_POST['postcode'] ?? '', 10);
     $cityName = app_clean_line($_POST['city'] ?? '', 100);
-    $city = $mileageProfile['city'];
-    $notice = null;
     [$vehicles, $vehicleError] = app_mileage_parse_vehicles($_POST['vehicles'] ?? null, array_map('strval', array_keys($mileageProfile['vehicles'])));
     $error = match ($vehicleError) {
         'label' => __('mileage_vehicule_designation_manquante'),
@@ -131,22 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         'count' => __('mileage_vehicules_trop', ['n' => MILEAGE_VEHICLES_MAX]),
         default => null,
     };
-    if ($error === null && $postcode === '' && $cityName === '') {
-        $city = null;
-    } elseif ($error === null && (preg_match('/^\d{5}$/', $postcode) !== 1 || $cityName === '')) {
-        $error = __('mileage_ville_incomplete');
-    } elseif ($error === null && ($city === null || $city['coordinates'] === '' || $city['postcode'] !== $postcode || $city['name'] !== $cityName)) {
-        $communes = app_mileage_communes($postcode);
-        if ($communes === null) {
-            // Typed freely: without a position, the member will enter the distances.
-            $city = ['name' => $cityName, 'postcode' => $postcode];
-            $notice = __('mileage_ville_non_verifiee');
-        } elseif ($communes === []) {
-            $error = __('mileage_code_postal_inconnu');
-        } else {
-            $city = app_mileage_find_commune($communes, $cityName);
-            $error = $city === null ? __('mileage_choisir_commune') . ' ' . implode(', ', array_column($communes, 'name')) : null;
-        }
+    $notice = null;
+    if ($error === null) {
+        [$city, $error, $notice] = app_mileage_resolve_city($postcode, $cityName, $mileageProfile['city']);
     }
     if ($error !== null) {
         // What was typed is shown again.
@@ -285,19 +270,8 @@ app_header('Mon compte', $user);
           <p class="muted-copy"><?= app_escape(__('mileage_profil_impersonation')) ?></p>
           <?php else: ?>
           <?php if ($mileageOpen): ?>
-          <p class="muted-copy"><?= app_escape(__('mileage_profil_aide')) ?></p>
-          <details class="mileage-privacy">
-            <summary><?= app_escape(__('mileage_rgpd_titre')) ?></summary>
-            <ul>
-              <li><?= app_escape(__('mileage_rgpd_responsable', ['name' => $settings['data_controller'], 'contact' => $settings['data_contact']])) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_finalite')) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_facultatif')) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_destinataires')) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_services')) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_duree', ['n' => $settings['retention_years']])) ?></li>
-              <li><?= app_escape(__('mileage_rgpd_droits')) ?></li>
-            </ul>
-          </details>
+          <p class="muted-copy"><?= app_escape(__('mileage_profil_aide')) ?> <a class="page-switch" href="mileage.php"><?= app_escape(__('mileage_ouvrir_declaration')) ?></a></p>
+          <?php app_render_mileage_privacy($settings); ?>
           <form method="post" action="account.php" class="form-stack account-password-form">
             <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
             <input type="hidden" name="action" value="mileage_profile">

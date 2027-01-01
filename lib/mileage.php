@@ -131,6 +131,13 @@ function app_mileage_table_jumps(string $type, array $table): array
     return $jumps;
 }
 
+// Cell of a complete table for a yearly distance in tenths of a kilometre.
+function app_mileage_scale_cell(array $scale, string $type, int $row, int $distance): array
+{
+    [$first, $second] = MILEAGE_SCALE_LIMITS[$type];
+    return $scale[$type][$row][$distance <= $first * 10 ? 0 : ($distance <= $second * 10 ? 1 : 2)];
+}
+
 // Amount of a vehicle for its whole year, in cents, rounded once. $vehicle: 'type', 'power',
 // 'electric'. Null when the scale does not cover this vehicle ("en attente du barème").
 function app_mileage_vehicle_amount(array $scale, array $vehicle, int $distance): ?int
@@ -148,9 +155,7 @@ function app_mileage_vehicle_amount(array $scale, array $vehicle, int $distance)
     if ($distance === 0) {
         return 0;
     }
-    [$first, $second] = MILEAGE_SCALE_LIMITS[$type];
-    $bracket = $distance <= $first * 10 ? 0 : ($distance <= $second * 10 ? 1 : 2);
-    $cell = $scale[$type][$row][$bracket];
+    $cell = app_mileage_scale_cell($scale, $type, $row, $distance);
     // Ten-thousandths of a cent, then rounded to the nearest cent.
     $exact = ($distance * $cell['rate'] + $cell['fixed'] * 100) * (100 + $percent);
     return intdiv($exact + 5000, 10000);
@@ -580,29 +585,56 @@ const MILEAGE_COMMUNES_URL = 'https://geo.api.gouv.fr/communes';
 const MILEAGE_HTTP_TIMEOUT = 5;
 const MILEAGE_HTTP_MAX_BYTES = 2_000_000;
 
-// JSON answer of a public service, or null when it is unavailable. Only the query is sent: nothing
-// about the member, no redirection followed.
-function app_mileage_http_json(string $url): ?array
+// JSON answers of public services [key => url] => [key => array, or null when unavailable]. Only the
+// query is sent: nothing about the member, no redirection followed. Five requests at a time, ten per
+// second at most; past $deadline seconds, the remaining ones count as unavailable.
+function app_mileage_http_json(array $urls, int $deadline = 12): array
 {
-    $body = '';
-    $handle = curl_init($url);
-    curl_setopt_array($handle, [
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_CONNECTTIMEOUT => MILEAGE_HTTP_TIMEOUT,
-        CURLOPT_TIMEOUT => MILEAGE_HTTP_TIMEOUT,
-        CURLOPT_HTTPHEADER => ['Accept: application/json'],
-        // A short count stops the transfer.
-        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
-            $body .= $chunk;
-            return strlen($body) > MILEAGE_HTTP_MAX_BYTES ? 0 : strlen($chunk);
-        },
-    ]);
-    $done = curl_exec($handle);
-    $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-    curl_close($handle);
-    $data = $done !== false && $code === 200 ? json_decode($body, true) : null;
-    return is_array($data) ? $data : null;
+    $answers = array_fill_keys(array_keys($urls), null);
+    $start = microtime(true);
+    foreach (array_chunk($urls, 5, true) as $index => $chunk) {
+        if (microtime(true) - $start > $deadline) {
+            break;
+        }
+        if ($index > 0) {
+            usleep((int) max(0, 500_000 - (microtime(true) - $chunkStart) * 1_000_000));
+        }
+        $chunkStart = microtime(true);
+        $multi = curl_multi_init();
+        $handles = [];
+        $bodies = array_fill_keys(array_keys($chunk), '');
+        foreach ($chunk as $key => $url) {
+            $handles[$key] = curl_init($url);
+            curl_setopt_array($handles[$key], [
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_CONNECTTIMEOUT => MILEAGE_HTTP_TIMEOUT,
+                CURLOPT_TIMEOUT => MILEAGE_HTTP_TIMEOUT,
+                CURLOPT_HTTPHEADER => ['Accept: application/json'],
+                // A short count stops the transfer.
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $part) use (&$bodies, $key): int {
+                    $bodies[$key] .= $part;
+                    return strlen($bodies[$key]) > MILEAGE_HTTP_MAX_BYTES ? 0 : strlen($part);
+                },
+            ]);
+            curl_multi_add_handle($multi, $handles[$key]);
+        }
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running) {
+                curl_multi_select($multi, 1.0);
+            }
+        } while ($running && $status === CURLM_OK);
+        foreach ($handles as $key => $handle) {
+            // A transfer cut short does not decode.
+            $data = curl_getinfo($handle, CURLINFO_RESPONSE_CODE) === 200 ? json_decode($bodies[$key], true) : null;
+            $answers[$key] = is_array($data) ? $data : null;
+            curl_multi_remove_handle($multi, $handle);
+            curl_close($handle);
+        }
+        curl_multi_close($multi);
+    }
+    return $answers;
 }
 
 // Towns of a postcode as stored in a profile; [] when the postcode is unknown, null when the
@@ -615,7 +647,7 @@ function app_mileage_communes(string $postcode): ?array
     }
     // The other pages of the member do not wait for the answer.
     session_write_close();
-    $answer = app_mileage_http_json(MILEAGE_COMMUNES_URL . '?' . http_build_query(['codePostal' => $postcode, 'fields' => 'nom,code,codesPostaux,centre']));
+    [$answer] = app_mileage_http_json([MILEAGE_COMMUNES_URL . '?' . http_build_query(['codePostal' => $postcode, 'fields' => 'nom,code,codesPostaux,centre'])]);
     session_start();
     if ($answer === null) {
         return null;
@@ -704,4 +736,431 @@ function app_mileage_erase_member(array $raw, string $userId): array
             || ($declaration['user_id'] ?? null) !== $userId || ($declaration['status'] ?? null) !== 'draft'));
     }
     return $raw;
+}
+
+// Checks a town typed by a member: [town or null, error, notice]. $current is the town it replaces,
+// kept without asking the service again when nothing changed.
+function app_mileage_resolve_city(string $postcode, string $name, ?array $current): array
+{
+    if ($postcode === '' && $name === '') {
+        return [null, null, null];
+    }
+    if (preg_match('/^\d{5}$/', $postcode) !== 1 || $name === '') {
+        return [null, __('mileage_ville_incomplete'), null];
+    }
+    if ($current !== null && $current['coordinates'] !== '' && $current['postcode'] === $postcode && $current['name'] === $name) {
+        return [$current, null, null];
+    }
+    $communes = app_mileage_communes($postcode);
+    if ($communes === null) {
+        // Typed freely: without a position, the member enters the distances.
+        return [['name' => $name, 'postcode' => $postcode, 'insee' => '', 'coordinates' => ''], null, __('mileage_ville_non_verifiee')];
+    }
+    $city = app_mileage_find_commune($communes, $name);
+    return [$city, match (true) {
+        $communes === [] => __('mileage_code_postal_inconnu'),
+        $city === null => __('mileage_choisir_commune') . ' ' . implode(', ', array_column($communes, 'name')),
+        default => null,
+    }, null];
+}
+
+// --- Distances ---
+
+const MILEAGE_ROUTE_URL = 'https://data.geopf.fr/navigation/itineraire';
+// The service answers without error for a place it cannot reach, but stops elsewhere (at the border
+// for a place abroad): farther than this from the place asked, the answer is refused.
+const MILEAGE_ROUTE_MAX_GAP_KM = 2.0;
+// Counted distance, in tenths of a kilometre, above which a trip needs a justification.
+const MILEAGE_LONG_TRIP = 15000;
+
+// Kilometres between two positions, as the crow flies.
+function app_mileage_gap_km(array $from, array $to): float
+{
+    $a = sin(deg2rad($to[0] - $from[0]) / 2) ** 2 + cos(deg2rad($from[0])) * cos(deg2rad($to[0])) * sin(deg2rad($to[1] - $from[1]) / 2) ** 2;
+    return 2 * 6371 * asin(min(1.0, sqrt($a)));
+}
+
+function app_mileage_route_key(array $from, array $to): string
+{
+    return sprintf('%.4F,%.4F>%.4F,%.4F', $from[0], $from[1], $to[0], $to[1]);
+}
+
+// One-way distance of an answer of the service, in tenths of a kilometre; null when it is refused.
+function app_mileage_parse_route(?array $answer, array $from, array $to): ?int
+{
+    $distance = $answer['distance'] ?? null;
+    if (!is_int($distance) && !is_float($distance) || $distance < 0) {
+        return null;
+    }
+    foreach (['start' => $from, 'end' => $to] as $key => $asked) {
+        // Longitude, then latitude.
+        $point = is_string($answer[$key] ?? null) ? array_map('floatval', explode(',', $answer[$key])) : [];
+        if (count($point) !== 2 || app_mileage_gap_km($asked, [$point[1], $point[0]]) > MILEAGE_ROUTE_MAX_GAP_KM) {
+            return null;
+        }
+    }
+    return (int) round($distance * 10);
+}
+
+// Departure and arrival of a trip: [position, position], or null when one of them has no position.
+// By bus, the member drives to the headquarters, wherever the date takes place.
+function app_mileage_trip_ends(array $settings, array $trip, array $event): ?array
+{
+    if (!in_array($trip['mode'], ['car', 'bus'], true)) {
+        return null;
+    }
+    $from = app_parse_coordinates($trip['departure']['coordinates'] ?? '');
+    $to = $trip['mode'] === 'bus' ? app_parse_coordinates($settings['headquarters']['coordinates']) : app_event_position($event);
+    return $from === null || $to === null ? null : [$from, $to];
+}
+
+// Distance already known for a trip; null when it must be fetched or typed.
+function app_mileage_known_distance(array $data, array $trip, array $event): ?int
+{
+    $ends = app_mileage_trip_ends($data['settings'], $trip, $event);
+    if ($ends === null) {
+        return null;
+    }
+    $key = app_mileage_route_key(...$ends);
+    [$from, $to] = explode('>', $key);
+    return $from === $to ? 0 : ($data['distances'][$key]['distance'] ?? null);
+}
+
+// Asks the service for the distances of $trips [event id => trip] not known yet: entries to add to
+// "distances" in mileage.json. What the service does not give stays out, and is asked again later.
+function app_mileage_fetch_distances(array $data, array $trips, array $events): array
+{
+    $missing = [];
+    foreach ($trips as $id => $trip) {
+        $ends = app_mileage_trip_ends($data['settings'], $trip, $events[$id] ?? []);
+        if ($ends !== null && app_mileage_known_distance($data, $trip, $events[$id]) === null) {
+            $missing[app_mileage_route_key(...$ends)] = $ends;
+        }
+    }
+    $point = static fn (array $position): string => sprintf('%.6F,%.6F', $position[1], $position[0]);
+    $answers = app_mileage_http_json(array_map(static fn (array $ends): string => MILEAGE_ROUTE_URL . '?' . http_build_query([
+        'resource' => 'bdtopo-osrm', 'profile' => 'car', 'optimization' => 'fastest', 'start' => $point($ends[0]), 'end' => $point($ends[1]),
+        'getSteps' => 'false', 'getBbox' => 'false', 'distanceUnit' => 'kilometer',
+    ]), $missing));
+    $found = [];
+    foreach ($missing as $key => $ends) {
+        $distance = app_mileage_parse_route($answers[$key], ...$ends);
+        if ($distance !== null) {
+            $found[$key] = ['distance' => $distance, 'at' => date('Y-m-d')];
+        }
+    }
+    return $found;
+}
+
+// "54,7" => 547 tenths of a kilometre; null when empty, false when invalid.
+function app_mileage_parse_distance(mixed $value): int|false|null
+{
+    $value = is_string($value) ? trim($value) : '';
+    if ($value === '') {
+        return null;
+    }
+    return preg_match('/^(\d{1,4})(?:[.,](\d))?$/', $value, $match) === 1 ? (int) $match[1] * 10 + (int) ($match[2] ?? 0) : false;
+}
+
+function app_mileage_format_distance(int $tenths): string
+{
+    return number_format($tenths / 10, $tenths % 10 === 0 ? 0 : 1, ',', "\u{00A0}") . "\u{00A0}km";
+}
+
+// --- Declaration of a member for a year ---
+
+const MILEAGE_MODE_LABELS = ['car' => 'Ma voiture', 'bus' => 'Bus (départ du siège)', 'none' => 'Sans ma voiture'];
+const MILEAGE_DIRECTION_LABELS = ['round' => 'Aller-retour', 'out' => 'Aller', 'back' => 'Retour'];
+const MILEAGE_STATUS_LABELS = ['draft' => 'Brouillon', 'submitted' => 'Transmise', 'returned' => 'À corriger', 'accepted' => 'Acceptée'];
+const MILEAGE_GAP_LABELS = ['location' => 'Lieu non précisé', 'status' => 'Date non validée', 'response' => 'Réponse non précisée'];
+// What the member certifies; the waiver is always recorded in French (FR-007).
+const MILEAGE_ATTESTATIONS = ['waiver', 'truth', 'no_compensation', 'owner'];
+const MILEAGE_WAIVER_TEXT = 'Je soussigné(e) {name} certifie renoncer au remboursement des frais ci-dessus et les laisser à l’association en tant que don.';
+
+function app_mileage_full_name(array $user): string
+{
+    $first = trim((string) ($user['first_name'] ?? ''));
+    $last = trim((string) ($user['last_name'] ?? ''));
+    return $first !== '' && $last !== '' ? $first . ' ' . $last : '';
+}
+
+function app_mileage_declaration_of(array $data, string $userId, int $year): ?array
+{
+    foreach ($data['declarations'] as $declaration) {
+        if ($declaration['user_id'] === $userId && $declaration['year'] === $year) {
+            return $declaration;
+        }
+    }
+    return null;
+}
+
+// Declaration of $user for $year as it stands today: 'ready' [id => event] and 'incomplete' [id =>
+// [event, gaps]] dates, 'trips' of the ready dates, 'orphans' (ids of trips whose date is no longer
+// offered at all), 'totals', and 'twins' (ids of dates on the same day at the same place).
+function app_mileage_declaration_view(array $data, array $user, array $events, int $year, DateTimeImmutable $today): array
+{
+    $declaration = app_mileage_declaration_of($data, (string) $user['id'], $year);
+    $profile = $data['profiles'][$user['id']] ?? ['city' => null, 'vehicles' => []];
+    $view = ['declaration' => $declaration, 'profile' => $profile, 'scale' => app_mileage_active_scale($data, $year), 'ready' => [], 'incomplete' => [], 'trips' => [], 'orphans' => [], 'twins' => []];
+    $places = [];
+    foreach (app_mileage_year_events($events, $year) as $event) {
+        $gaps = app_mileage_event_gaps($user, $event, $year, $today);
+        if ($gaps === []) {
+            $view['ready'][$event['id']] = $event;
+            $places[$event['date'] . ' ' . app_ascii(trim($event['location']))][] = $event['id'];
+        } elseif ($gaps !== null) {
+            $view['incomplete'][$event['id']] = [$event, $gaps];
+        }
+    }
+    $view['twins'] = array_merge([], ...array_values(array_filter($places, static fn (array $ids): bool => count($ids) > 1)));
+    $stored = $declaration['trips'] ?? [];
+    $view['orphans'] = array_values(array_map('strval', array_keys(array_diff_key($stored, $view['ready'], $view['incomplete']))));
+    $counted = [];
+    foreach ($view['ready'] as $id => $event) {
+        $trip = $stored[$id] ?? app_mileage_normalize_trip([]);
+        $trip['departure'] ??= $profile['city'];
+        if ($trip['vehicle_id'] === '' && count($profile['vehicles']) === 1) {
+            $trip['vehicle_id'] = (string) array_key_first($profile['vehicles']);
+        }
+        $trip['computed'] = app_mileage_known_distance($data, $trip, $event);
+        $view['trips'][$id] = $trip;
+        $distance = $trip['corrected'] ?? $trip['computed'];
+        if ($trip['mode'] === 'none' || ($trip['mode'] !== null && $distance !== null && isset($profile['vehicles'][$trip['vehicle_id']]))) {
+            $counted[$id] = $trip + ['distance' => $distance ?? 0];
+        }
+    }
+    $view['totals'] = app_mileage_totals($counted, $profile['vehicles'], $view['scale']);
+    return $view;
+}
+
+// What a trip lacks before the declaration can be submitted.
+function app_mileage_trip_problems(array $view, string|int $id): array
+{
+    $trip = $view['trips'][$id];
+    if ($trip['mode'] === null) {
+        return ['mode'];
+    }
+    if ($trip['mode'] === 'none') {
+        return [];
+    }
+    $distance = $trip['corrected'] ?? $trip['computed'];
+    $vehicle = $view['profile']['vehicles'][$trip['vehicle_id']] ?? null;
+    return array_keys(array_filter([
+        'vehicle' => $vehicle === null,
+        // The scale does not cover this vehicle (no active scale at all is reported once, apart).
+        'vehicle_scale' => $vehicle !== null && $view['scale'] !== [] && app_mileage_vehicle_amount($view['scale'], $vehicle, 0) === null,
+        'mission' => $trip['mission'] === '',
+        'distance' => $distance === null,
+        'reason' => $distance !== null && $trip['reason'] === ''
+            && (($trip['corrected'] !== null && $trip['computed'] !== null && $trip['corrected'] !== $trip['computed'])
+                || app_mileage_counted_distance($trip['mode'], $trip['direction'], $distance) > MILEAGE_LONG_TRIP),
+    ]));
+}
+
+// What prevents $user from submitting the declaration as a whole; the trips are checked apart.
+function app_mileage_submission_problems(array $data, array $user, array $view, int $year, DateTimeImmutable $today): array
+{
+    $trips = array_filter(array_keys($view['trips']), static fn (string|int $id): bool => app_mileage_trip_problems($view, $id) !== []);
+    return array_keys(array_filter([
+        'closed' => !app_can_declare_mileage($user) || !app_mileage_is_open($data),
+        'status' => !app_mileage_is_editable($view['declaration']),
+        'deadline' => $today->format('Y-m-d') > app_mileage_deadline($data, $year),
+        'name' => app_mileage_full_name($user) === '',
+        'city' => $view['profile']['city'] === null,
+        'vehicle' => $view['profile']['vehicles'] === [],
+        'scale' => $view['scale'] === [],
+        'orphans' => $view['orphans'] !== [],
+        'trips' => $trips !== [],
+        'empty' => $view['totals']['distance'] === 0,
+    ]));
+}
+
+function app_mileage_is_editable(?array $declaration): bool
+{
+    return $declaration === null || in_array($declaration['status'], ['draft', 'returned'], true);
+}
+
+// Copy frozen when the declaration is submitted: later changes of the dates, profile, scale or
+// settings no longer matter (FR-012).
+function app_mileage_snapshot(array $data, array $user, array $view): array
+{
+    $trips = [];
+    foreach ($view['trips'] as $id => $trip) {
+        $event = $view['ready'][$id];
+        $trips[] = [
+            'event_id' => (string) $id,
+            'title' => (string) ($event['title'] ?? ''),
+            'date' => $event['date'],
+            'end_date' => (string) ($event['end_date'] ?? ''),
+            'location' => trim((string) $event['location']),
+            'arrival' => $trip['mode'] === 'bus' ? $data['settings']['headquarters']['label'] : trim((string) $event['location']),
+        ] + $trip + $view['totals']['trips'][$id];
+    }
+    return [
+        'member' => ['id' => (string) $user['id'], 'username' => (string) $user['username'], 'first_name' => (string) $user['first_name'], 'last_name' => (string) $user['last_name'], 'city' => $view['profile']['city']],
+        'vehicles' => array_intersect_key($view['profile']['vehicles'], $view['totals']['vehicles']),
+        'scale' => $view['scale'],
+        'headquarters' => $data['settings']['headquarters'],
+        'trips' => $trips,
+        'totals' => array_diff_key($view['totals'], ['trips' => true]),
+    ];
+}
+
+// Years whose declaration $user can open, the most recent first: the current and previous ones and
+// those of their declarations. A former declarant only keeps the accepted ones.
+function app_mileage_declaration_years(array $data, array $user, DateTimeImmutable $today): array
+{
+    $declares = app_can_declare_mileage($user);
+    $years = $declares ? [(int) $today->format('Y'), (int) $today->format('Y') - 1] : [];
+    foreach ($data['declarations'] as $declaration) {
+        if ($declaration['user_id'] === $user['id'] && ($declares || $declaration['status'] === 'accepted')) {
+            $years[] = $declaration['year'];
+        }
+    }
+    $years = array_values(array_unique($years));
+    rsort($years);
+    return $years;
+}
+
+// Year shown first: the previous one as long as something can still be submitted for it.
+function app_mileage_default_year(array $data, array $user, array $events, DateTimeImmutable $today): int
+{
+    $year = (int) $today->format('Y');
+    $view = app_mileage_declaration_view($data, $user, $events, $year - 1, $today);
+    $pending = app_mileage_is_editable($view['declaration'])
+        && ($view['ready'] !== [] || $view['incomplete'] !== [])
+        && ($today->format('Y-m-d') <= app_mileage_deadline($data, $year - 1) || ($view['declaration']['status'] ?? '') === 'returned');
+    return $pending ? $year - 1 : $year;
+}
+
+// A trip as posted by mileage.php: [trip, errors]. What is invalid keeps its stored value.
+// $resolveCity(postcode, name, current town) answers like app_mileage_resolve_city().
+function app_mileage_parse_trip(array $input, array $stored, array $profile, array $missions, callable $resolveCity): array
+{
+    $errors = [];
+    $choice = static fn (string $key, array $allowed, mixed $default): mixed => in_array($input[$key] ?? null, $allowed, true) ? $input[$key] : $default;
+    $trip = [
+        'mode' => $choice('mode', MILEAGE_MODES, null),
+        'direction' => $choice('direction', MILEAGE_DIRECTIONS, 'round'),
+        'vehicle_id' => $choice('vehicle_id', array_map('strval', array_keys($profile['vehicles'])), ''),
+        'mission' => $choice('mission', array_filter([...$missions, $stored['mission']]), ''),
+        'mission_note' => app_clean_line($input['mission_note'] ?? '', 200),
+        'reason' => app_clean_line($input['reason'] ?? '', 300),
+    ];
+    $corrected = app_mileage_parse_distance($input['corrected'] ?? null);
+    if ($corrected === false) {
+        $errors[] = __('mileage_distance_invalide');
+        $corrected = $stored['corrected'];
+    } elseif ($stored['mode'] !== null && $trip['mode'] !== $stored['mode'] && $corrected !== null && $corrected === $stored['corrected']) {
+        // Another mode, another arrival: the former correction no longer applies.
+        $corrected = null;
+        $trip['reason'] = $trip['reason'] === $stored['reason'] ? '' : $trip['reason'];
+    }
+    $current = $stored['departure'] ?? $profile['city'];
+    [$departure, $error, $notice] = $resolveCity(app_clean_line($input['postcode'] ?? '', 10), app_clean_line($input['city'] ?? '', 100), $current);
+    if ($error !== null || $notice !== null) {
+        $errors[] = $error ?? $notice;
+    }
+    // Kept with the trip: a later move does not change it.
+    $departure = $error !== null ? $current : ($departure ?? $profile['city']);
+    return [$trip + ['departure' => in_array($trip['mode'], ['car', 'bus'], true) ? $departure : null, 'corrected' => $corrected, 'excluded' => null], $errors];
+}
+
+// --- Display of a declaration ---
+
+// Rate of a vehicle for its yearly distance: "0,665 €/km"; '' without a scale.
+function app_mileage_rate_text(array $scale, array $vehicle, int $distance): string
+{
+    if (app_mileage_vehicle_amount($scale, $vehicle, $distance) === null) {
+        return '';
+    }
+    $cell = app_mileage_scale_cell($scale, $vehicle['type'], app_mileage_scale_row($vehicle['type'], $vehicle['power']), $distance);
+    return app_mileage_rate_input($cell['rate']) . "\u{00A0}€/km";
+}
+
+// Calculation of a vehicle for its year: "6 000 km × 0,374 €/km + 1 457,00 €", then the electric increase.
+function app_mileage_formula(array $scale, array $vehicle, int $distance): string
+{
+    $rate = app_mileage_rate_text($scale, $vehicle, $distance);
+    if ($rate === '') {
+        return '';
+    }
+    $cell = app_mileage_scale_cell($scale, $vehicle['type'], app_mileage_scale_row($vehicle['type'], $vehicle['power']), $distance);
+    $text = app_mileage_format_distance($distance) . ' × ' . $rate . ($cell['fixed'] > 0 ? ' + ' . app_format_amount($cell['fixed']) : '');
+    return $vehicle['electric'] ? '(' . $text . ') + ' . $scale['electric_percent'] . "\u{00A0}%" : $text;
+}
+
+function app_mileage_vehicle_text(array $vehicle): string
+{
+    return implode(' · ', array_filter([
+        $vehicle['label'],
+        app_label(MILEAGE_VEHICLE_TYPES[$vehicle['type']] ?? ''),
+        $vehicle['power'] !== null ? $vehicle['power'] . "\u{00A0}CV" : '',
+        $vehicle['electric'] ? __('mileage_electrique') : '',
+    ]));
+}
+
+function app_mileage_problem_text(string $problem): string
+{
+    return match ($problem) {
+        'closed' => __('mileage_pas_ouvert'),
+        'status' => __('mileage_pb_statut'),
+        'deadline' => __('mileage_pb_delai'),
+        'name' => __('mileage_pb_nom'),
+        'city' => __('mileage_pb_ville'),
+        'vehicle' => __('mileage_pb_vehicule'),
+        'vehicle_scale' => __('mileage_pb_vehicule_bareme'),
+        'scale' => __('mileage_pb_bareme'),
+        'orphans' => __('mileage_pb_retires'),
+        'trips' => __('mileage_pb_trajets'),
+        'empty' => __('mileage_pb_vide'),
+        'mode' => __('mileage_pb_mode'),
+        'mission' => __('mileage_pb_mission'),
+        'distance' => __('mileage_pb_distance'),
+        'reason' => __('mileage_pb_justification'),
+        default => $problem,
+    };
+}
+
+function app_mileage_attestation_text(string $name): string
+{
+    return match ($name) {
+        'waiver' => __('mileage_atteste_renonciation'),
+        'truth' => __('mileage_atteste_exactitude'),
+        'no_compensation' => __('mileage_atteste_sans_contrepartie'),
+        'owner' => __('mileage_atteste_proprietaire'),
+        default => $name,
+    };
+}
+
+// How the personal data is used (FR-055), where it is collected: "Mon compte" and the declaration.
+function app_render_mileage_privacy(array $settings): void
+{
+    ?>
+          <details class="mileage-privacy">
+            <summary><?= app_escape(__('mileage_rgpd_titre')) ?></summary>
+            <ul>
+              <li><?= app_escape(__('mileage_rgpd_responsable', ['name' => $settings['data_controller'], 'contact' => $settings['data_contact']])) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_finalite')) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_facultatif')) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_destinataires')) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_services')) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_duree', ['n' => $settings['retention_years']])) ?></li>
+              <li><?= app_escape(__('mileage_rgpd_droits')) ?></li>
+            </ul>
+          </details>
+<?php
+}
+
+// Totals per vehicle, then for the year. $totals: see app_mileage_totals().
+function app_render_mileage_totals(array $totals, array $vehicles, array $scale): void
+{
+    ?>
+            <ul class="mileage-totals">
+              <?php foreach ($totals['vehicles'] as $id => $total): ?>
+              <li><strong><?= app_escape($vehicles[$id]['label'] ?? '') ?></strong> <span><?= app_escape(app_mileage_formula($scale, $vehicles[$id] ?? [], $total['distance']) ?: app_mileage_format_distance($total['distance'])) ?></span> <span><?= app_escape($total['amount'] === null ? '—' : app_format_amount($total['amount'])) ?></span></li>
+              <?php endforeach; ?>
+              <li class="mileage-total"><strong><?= app_escape(__('total')) ?></strong> <span><?= app_escape(app_mileage_format_distance($totals['distance'])) ?></span> <span><?= app_escape($totals['amount'] === null ? '—' : app_format_amount($totals['amount'])) ?></span></li>
+            </ul>
+<?php
 }

@@ -9,7 +9,7 @@
 | `mileage-action.php` | déclarant, sur sa déclaration ; ancien déclarant : `delete_draft` seulement | `save`, `submit`, `delete_draft` |
 | `mileage-city.php?cp=NNNNN` | déclarant | Communes du code postal, en JSON |
 | `mileage-print.php?id=…` | membre concerné, contrôleur | Récapitulatif et renonciation |
-| `mileage-admin.php?onglet=eligibilite` | contrôleur | Dates de l'année, filtres, choix par lot |
+| `mileage-admin.php?onglet=eligibilite` | contrôleur | Dates de l'année, filtres, case « Éligible » par date |
 | `mileage-admin.php?onglet=declarations` | contrôleur | Liste, détail, contrôle |
 | `mileage-admin.php?onglet=baremes` | contrôleur | Tableau par année |
 | `mileage-admin.php?onglet=reglages` | contrôleur ; conditions d'ouverture et conservation : `admin` | Siège, délais, missions, informations |

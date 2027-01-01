@@ -181,6 +181,78 @@ $check('no data', null, app_mileage_member_data($raw, 'u3'));
 $erased = app_mileage_erase_member($raw, 'u1');
 $check('drafts erased, the rest kept', [['u2'], ['accepted', 'draft']], [array_keys($erased['profiles']), array_column($erased['declarations'], 'status')]);
 
+// Distances.
+[$pontivy, $vannes, $madrid] = [[48.0663, -2.9697], [47.6559, -2.7599], [40.4168, -3.7038]];
+$check('route', 547, app_mileage_parse_route(['distance' => 54.71, 'start' => '-2.969305,48.066237', 'end' => '-2.759705,47.655909'], $pontivy, $vannes));
+$check('route stopped at the border', null, app_mileage_parse_route(['distance' => 777.111, 'start' => '-2.969305,48.066237', 'end' => '-1.467267,43.033277'], $pontivy, $madrid));
+foreach ([null, [], ['distance' => -1, 'start' => '-2.9697,48.0663', 'end' => '-2.7599,47.6559'], ['distance' => 5]] as $answer) {
+    $check('route refused ' . json_encode($answer), null, app_mileage_parse_route($answer, $pontivy, $vannes));
+}
+foreach (['54,7' => 547, '30' => 300, '' => null, '-3' => false, '1,55' => false, 'x' => false] as $text => $distance) {
+    $check("distance \"$text\"", $distance, app_mileage_parse_distance((string) $text));
+}
+
+// Declaration: a logistician present at two eligible dates, with everything needed to submit.
+$member = ['id' => 'u1', 'username' => 'a', 'first_name' => 'Anna', 'last_name' => 'Le Gall', 'role' => 'logistician', 'sections' => []];
+$city = ['name' => 'Pontivy', 'postcode' => '56300', 'insee' => '56178', 'coordinates' => '48.066300,-2.969700'];
+$stored = [
+    'profiles' => ['u1' => ['city' => $city, 'vehicles' => [['id' => 'v1', 'label' => 'Clio', 'type' => 'car', 'power' => 6]]]],
+    'scales' => [2026 => $published],
+    'settings' => $privacy + ['opening' => $opening, 'headquarters' => ['label' => 'Siège', 'coordinates' => '48.1,-2.9'], 'deadlines' => [2026 => '2027-02-15']],
+    'distances' => [app_mileage_route_key($pontivy, $vannes) => ['distance' => 547], app_mileage_route_key($pontivy, [48.1, -2.9]) => ['distance' => 70]],
+    'declarations' => [['id' => 'd1', 'user_id' => 'u1', 'year' => 2026, 'status' => 'draft', 'trips' => [
+        'e1' => ['mode' => 'car', 'vehicle_id' => 'v1', 'mission' => 'Encadrement', 'departure' => $city],
+        'e2' => ['mode' => 'bus', 'direction' => 'out', 'vehicle_id' => 'v1', 'mission' => 'Encadrement', 'departure' => $city],
+    ]]],
+];
+$agenda = [['id' => 'e1', 'title' => 'A', 'coordinates' => '47.6559,-2.7599'] + $event, ['id' => 'e2', 'title' => 'B', 'date' => '2026-11-02'] + $event, ['id' => 'e3', 'title' => 'C', 'location' => ''] + $event];
+// Applies changes to the trips, the stored data and the agenda, then lists what prevents submitting.
+$problems = static function (array $trips = [], array $changes = [], ?array $dates = null, string $day = '2027-01-20', array $who = []) use ($stored, $agenda, $member): array {
+    $raw = array_replace_recursive($stored, $changes);
+    foreach ($trips as $id => $trip) {
+        $raw['declarations'][0]['trips'][$id] = $trip + $raw['declarations'][0]['trips'][$id];
+    }
+    $data = app_mileage_normalize($raw);
+    $now = new DateTimeImmutable($day, new DateTimeZone('Europe/Paris'));
+    $view = app_mileage_declaration_view($data, $who + $member, $dates ?? $agenda, 2026, $now);
+    $found = app_mileage_submission_problems($data, $who + $member, $view, 2026, $now);
+    foreach (array_keys($view['trips']) as $id) {
+        foreach (app_mileage_trip_problems($view, $id) as $problem) {
+            $found[] = "$id:$problem";
+        }
+    }
+    return $found;
+};
+$check('can be submitted', [], $problems());
+$data = app_mileage_normalize($stored);
+$view = app_mileage_declaration_view($data, $member, $agenda, 2026, $today);
+$check('lists', [['e2', 'e1'], ['e3']], [array_keys($view['ready']), array_keys($view['incomplete'])]);
+// Round trip by car 109.4 km, one way to the headquarters 7 km: 116.4 × 0.665.
+$check('totals', [1164, 7741], [$view['totals']['distance'], $view['totals']['amount']]);
+$snapshot = app_mileage_snapshot($data, $member, $view);
+$check('snapshot', [['Siège', 'Vannes'], 7741, 7741], [array_column($snapshot['trips'], 'arrival'), $snapshot['totals']['amount'], array_sum(array_column($snapshot['trips'], 'amount'))]);
+$check('no mode', ['trips', 'e1:mode'], $problems(['e1' => ['mode' => null]]));
+$check('no mission', ['trips', 'e1:mission'], $problems(['e1' => ['mission' => '']]));
+$check('unknown vehicle', ['trips', 'e1:vehicle'], $problems(['e1' => ['vehicle_id' => 'v9']]));
+$check('corrected without a reason', ['trips', 'e1:reason'], $problems(['e1' => ['corrected' => 600]]));
+$check('corrected with a reason', [], $problems(['e1' => ['corrected' => 600, 'reason' => 'Travaux']]));
+$check('same distance typed', [], $problems(['e1' => ['corrected' => 547]]));
+$check('no position', ['trips', 'e1:distance'], $problems([], [], [['coordinates' => ''] + $agenda[0], $agenda[1]]));
+$check('no position, typed distance', [], $problems(['e1' => ['corrected' => 7500]], [], [['coordinates' => ''] + $agenda[0], $agenda[1]]));
+$check('over 1500 km', ['trips', 'e1:reason'], $problems(['e1' => ['corrected' => 7501]], [], [['coordinates' => ''] + $agenda[0], $agenda[1]]));
+$check('without a car only', ['empty'], $problems(['e1' => ['mode' => 'none'], 'e2' => ['mode' => 'none']]));
+$check('past the deadline', ['deadline'], $problems([], [], null, '2027-02-16'));
+$check('last day', [], $problems([], [], null, '2027-02-15'));
+$check('no full name', ['name'], $problems([], [], null, '2027-01-20', ['last_name' => '']));
+$check('no longer eligible', ['orphans'], $problems([], [], [['mileage' => 'not_eligible'] + $agenda[0], $agenda[1]]));
+$check('place removed: kept, not counted', [], $problems([], [], [['location' => ''] + $agenda[0], $agenda[1]]));
+$check('draft scale', ['scale'], $problems([], ['scales' => [2026 => ['status' => 'draft']]]));
+$check('already submitted', ['status'], $problems([], ['declarations' => [['status' => 'submitted']]]));
+$check('not open', ['closed'], $problems([], ['settings' => ['opening' => ['eligible' => false]]]));
+$check('role outside the pilot', ['closed'], $problems([], [], null, '2027-01-20', ['role' => 'organizer']));
+$check('minor', ['closed'], $problems([], [], null, '2027-01-20', ['minor' => true]));
+$check('vehicle outside the scale', ['trips', 'e2:vehicle_scale', 'e1:vehicle_scale'], $problems([], ['profiles' => ['u1' => ['vehicles' => [['type' => 'motorcycle']]]]]));
+
 // Dates without a location (data-cleanse.php).
 $check('location', ['place', 'position', null, null], array_map('app_event_location_gap', [
     ['coordinates' => '47.6,-2.7'], ['location' => 'Vannes'], ['location' => 'Vannes', 'coordinates' => '47.6,-2.7'],

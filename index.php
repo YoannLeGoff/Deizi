@@ -517,6 +517,31 @@ app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous
         <?php endif; ?>
       </section>
       <?php endif; ?>
+      <?php // Mileage expenses: declarants only, on their own home page. ?>
+      <?php if (!$showAllEvents && app_can_declare_mileage($user)): ?>
+      <?php
+          $mileageData = app_mileage_read();
+          $mileageYear = app_mileage_default_year($mileageData, $user, $events, $today);
+          $mileageView = app_mileage_declaration_view($mileageData, $user, $events, $mileageYear, $today);
+          $mileageStatus = $mileageView['declaration']['status'] ?? null;
+      ?>
+      <section class="mileage-widget" aria-labelledby="mileage-widget-title">
+        <h2 id="mileage-widget-title"><?= app_escape(__('mileage_declaration_titre')) ?> <?= $mileageYear ?></h2>
+        <?php if (!app_mileage_is_open($mileageData) && $mileageStatus === null): ?>
+        <p><?= app_escape(__('mileage_widget_ferme')) ?></p>
+        <a href="mileage-admin.php?onglet=reglages"><?= app_escape(__('mileage_voir_conditions')) ?></a>
+        <?php else: ?>
+        <p>
+          <strong><?= app_escape($mileageStatus === null ? __('mileage_non_commencee') : app_label(MILEAGE_STATUS_LABELS[$mileageStatus])) ?></strong>
+          <?php if (app_mileage_is_editable($mileageView['declaration'])): ?>
+          · <?= app_escape(__('mileage_a_declarer')) ?> : <?= count($mileageView['ready']) ?> · <?= app_escape(__('mileage_a_completer')) ?> : <?= count($mileageView['incomplete']) ?>
+          · <?= app_escape(__('mileage_date_limite')) ?> : <?= app_escape(app_parse_date(app_mileage_deadline($mileageData, $mileageYear))?->format('d/m/Y') ?? '') ?>
+          <?php endif; ?>
+        </p>
+        <a href="mileage.php?annee=<?= $mileageYear ?>"><?= app_escape(__('mileage_ouvrir_declaration')) ?></a>
+        <?php endif; ?>
+      </section>
+      <?php endif; ?>
       <section class="agenda-section" id="agenda" aria-labelledby="agenda-title">
         <div class="agenda-topline">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape($showAllEvents ? __('agenda_groupe_majuscules') : __('vos_agendas_majuscules')) ?></p>

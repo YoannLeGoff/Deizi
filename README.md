@@ -182,13 +182,19 @@ Les montants se saisissent en euros (« 1250,50 » ou « 1 250,50 ») et sont en
 
 ## Frais kilométriques (en cours)
 
-La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Les déclarations elles-mêmes n'existent pas encore ; dans un premier temps, elles seront réservées aux logisticiens et aux administrateurs (`specs/001-abandon-frais-km/`).
+La page **Frais kilométriques** (`mileage-admin.php`, logisticiens et administrateurs) prépare, par année civile, l'abandon de frais kilométriques. Dans un premier temps, seuls les logisticiens et les administrateurs déclarent leurs trajets ; le contrôle des déclarations transmises reste à venir (`specs/001-abandon-frais-km/`).
 
-- **Éligibilité des dates** : chaque date est À décider, Éligible ou Non éligible (clé `mileage` de `data/events.json`), une par une ou par lot, ou depuis le formulaire de la date. Retirer l'éligibilité d'une date déjà utilisée par une déclaration demande une confirmation.
+- **Éligibilité des dates** : une case « Éligible » par date, directement sur la liste, à cocher ou décocher puis à enregistrer. Le formulaire de la date garde les trois états (À décider, Éligible, Non éligible ; clé `mileage` de `data/events.json`) ; une date à décider apparaît non cochée. Retirer l'éligibilité d'une date déjà utilisée par une déclaration demande une confirmation.
 - **Barèmes** : tableaux officiels des voitures, motos et cyclomoteurs. Un barème en préparation ne sert à aucun calcul ; celui d'une année précédente peut être copié.
 - **Réglages** : siège, date limite, missions et information des membres ; l'administrateur y confirme en plus les conditions d'ouverture, la durée de conservation (6 ans au moins) et l'exigence d'un exemplaire signé.
 
 Une fois ces conditions réunies, chaque logisticien ou administrateur (hors compte « Mineur ») renseigne dans **Mon compte** sa ville et ses véhicules. La commune est vérifiée par le serveur auprès de `geo.api.gouv.fr`, qui ne reçoit que le code postal ; si le service ne répond pas, la ville saisie est gardée sans position. Chacun peut télécharger ses données ou supprimer ville, véhicules et brouillons, même après un changement de rôle.
+
+L'encart **Déclaration fiscale** de l'accueil mène à la déclaration de l'année (`mileage.php`), que personne ne peut remplir « en tant que » quelqu'un d'autre :
+
+- « À déclarer » : dates passées, éligibles, validées, avec un lieu et une réponse « Présent ». Pour chacune, le membre choisit sa voiture, le bus (seul le trajet jusqu'au siège compte) ou « Sans ma voiture », puis le sens, le véhicule et la mission. « À compléter » liste les dates auxquelles il manque une information.
+- Le serveur demande les distances au service d'itinéraire de l'IGN (`data.geopf.fr`), qui ne reçoit que deux positions, et les garde. Sans réponse, ou si l'arrivée calculée est à plus de 2 km du lieu, le membre saisit les kilomètres. Une distance corrigée, ou de plus de 1 500 km comptés, demande une justification.
+- Le brouillon s'enregistre au fil de la saisie (`mileage.js`), ou par un bouton sans JavaScript. La transmission demande quatre attestations non cochées d'avance, dont la renonciation ; une copie des trajets, du barème et des montants est alors figée, et la transmission notée au journal d'audit.
 
 Les données sont dans `data/mileage.json` et les règles dans `lib/mileage.php`, vérifiées par `php tools/mileage-check.php`.
 
