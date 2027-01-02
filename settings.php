@@ -15,7 +15,7 @@ $accounts = array_values(array_filter(
 ));
 $activeCount = count(array_filter($accounts, static fn (array $account): bool => ($account['active'] ?? false) === true));
 $managerCount = count(array_filter($accounts, static fn (array $account): bool => ($account['role'] ?? '') === 'manager'));
-$logCount = count(app_attendance_log_read(true));
+$logCount = count(app_audit_log_for($admin));
 $adminHasCalendarLink = app_is_calendar_token($admin['calendar_token'] ?? null);
 $settings = app_settings();
 $calendarSettings = app_calendar_settings();
@@ -52,6 +52,7 @@ $summaries = [
     'roadmap-settings.php' => __n('resume_feuille_route_un', 'resume_feuille_route', $repertoireCount, ['pieces' => __n('n_morceau', 'n_morceaux', $pieceCount)]),
     'logistics-settings.php' => __('resume_parametres_devis'),
     'attendance-log.php' => __n('resume_journal_une', 'resume_journal', $logCount),
+    'data-cleanse.php' => __n('resume_nettoyage_une', 'resume_nettoyage', count(app_events_to_locate(read_json_file(app_data_path('events.json'))))),
     'delete-events.php' => __('resume_suppression_dates'),
     'maintenance-settings.php' => app_maintenance() !== null ? __('resume_maintenance_fermee') : __('resume_maintenance_ouverte'),
 ];

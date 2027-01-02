@@ -32,6 +32,16 @@ $tab = $editing !== null ? 'edit' : match ($_GET['onglet'] ?? '') {
     default => 'list',
 };
 $sectionLabels = app_section_labels();
+// "Afficher uniquement les dates à venir" (ticked by default), shared by the list and the attendance
+// table: a date counts as upcoming until its last day.
+$showPast = ($_GET['periode'] ?? '') === 'toutes';
+$todayKey = (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
+$listedEvents = $showPast ? $events : array_values(array_filter($events, static function (array $event) use ($todayKey): bool {
+    $last = is_string($event['end_date'] ?? null) && $event['end_date'] !== '' ? $event['end_date'] : (string) ($event['date'] ?? '');
+    return $last >= $todayKey;
+}));
+// From the oldest date to the furthest one, by day then start time (as on every listing).
+usort($listedEvents, 'app_compare_events');
 $eventStatus = is_array($editing)
     && isset($editing['status'])
     && is_string($editing['status'])
@@ -106,17 +116,21 @@ app_header('Gestion des dates', $user);
         </div>
 
         <nav class="detail-tabs" aria-label="<?= app_escape(__('gestion_dates')) ?>">
-          <a class="detail-tab" href="manage-events.php"<?= $tab === 'list' ? ' aria-current="page"' : '' ?>><?= app_escape(__('dates_enregistrees')) ?> <span class="count-badge"><?= count($events) ?></span></a>
-          <a class="detail-tab" href="<?= app_escape(app_matrix_tab_url()) ?>"<?= $tab === 'presences' ? ' aria-current="page"' : '' ?>><?= app_escape(__('tableau_presence')) ?></a>
+          <a class="detail-tab" href="manage-events.php<?= $showPast ? '?periode=toutes' : '' ?>"<?= $tab === 'list' ? ' aria-current="page"' : '' ?>><?= app_escape(__('dates_enregistrees')) ?> <span class="count-badge"><?= count($listedEvents) ?></span></a>
+          <a class="detail-tab" href="<?= app_escape(app_matrix_tab_url($showPast)) ?>"<?= $tab === 'presences' ? ' aria-current="page"' : '' ?>><?= app_escape(__('tableau_presence')) ?></a>
           <a class="detail-tab" href="manage-events.php?onglet=ajouter"<?= $tab === 'add' ? ' aria-current="page"' : '' ?>><?= app_escape(__('plus_ajouter_date')) ?></a>
           <?php if ($editing !== null): ?>
           <a class="detail-tab" href="manage-events.php?edit=<?= rawurlencode((string) $editing['id']) ?>" aria-current="page"><?= app_escape(__('modifier_title', ['title' => app_truncate((string) ($editing['title'] ?? ''), 40)])) ?></a>
+          <?php endif; ?>
+          <?php // On the line of the tabs, at the right; for the list and the attendance table only. ?>
+          <?php if ($tab === 'list' || $tab === 'presences'): ?>
+          <?php app_upcoming_toggle($showPast, $tab === 'presences'); ?>
           <?php endif; ?>
         </nav>
 
         <?php if ($tab === 'presences'): ?>
         <section class="management-panel detail-panel has-tabs" aria-label="<?= app_escape(__('tableau_presence')) ?>">
-          <?php app_matrix_tab($user, ($_GET['periode'] ?? '') === 'toutes'); ?>
+          <?php app_matrix_tab($user, $showPast); ?>
         </section>
         <?php elseif ($tab !== 'list'): ?>
         <section class="management-panel detail-panel has-tabs" aria-labelledby="event-form-title">
@@ -159,6 +173,7 @@ app_header('Gestion des dates', $user);
             </div>
             <label for="event-location"><?= app_escape(__('lieu')) ?></label>
             <input id="event-location" name="location" maxlength="300" value="<?= app_escape((string) ($editing['location'] ?? '')) ?>">
+            <?php app_render_place_picker(app_event_coordinates($editing ?? []), (string) ($editing['geo_place'] ?? ''), __('position_carte_aide'), 'event-location'); ?>
             <label for="event-url"><?= app_escape(__('lien_dinformation')) ?></label>
             <input id="event-url" name="url" type="url" maxlength="2000" placeholder="<?= app_escape(__('https')) ?>" value="<?= app_escape((string) ($editing['url'] ?? '')) ?>">
             <label for="event-comment"><?= app_escape(__('commentaire')) ?></label>
@@ -175,6 +190,29 @@ app_header('Gestion des dates', $user);
               <input type="checkbox" name="logistics" value="1"<?= $editing === null || app_event_needs_logistics($editing) ? ' checked' : '' ?>>
               <strong><?= app_escape(__('suivi_logistique')) ?></strong> <?= app_escape(__('date_apparait_dans_page_logistique_contrat')) ?>
             </label>
+            <?php endif; ?>
+            <?php // Once a declaration uses the date, its eligibility only changes on its own page, which asks to confirm. ?>
+            <?php $mileageLocked = $editing !== null && app_mileage_declarations_using(app_mileage_read(), [(string) $editing['id']]) > 0; ?>
+            <label for="event-mileage"><?= app_escape(__('mileage_frais')) ?></label>
+            <select id="event-mileage" name="mileage"<?= $mileageLocked ? ' disabled' : '' ?>>
+              <?php foreach (MILEAGE_ELIGIBILITY as $value => $label): ?>
+              <option value="<?= $value ?>"<?= app_event_mileage($editing ?? []) === $value ? ' selected' : '' ?>><?= app_escape(app_label($label)) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <p class="field-help"><?= app_escape($mileageLocked ? __('mileage_date_verrouillee') : __('mileage_date_aide')) ?></p>
+            <?php // Formula of the date (logisticians and administrators), the same as in its Logistique page. ?>
+            <?php if (app_can_manage_logistics($user)): ?>
+            <?php $formulas = app_logistics_formulas(); ?>
+            <?php $eventFormula = $editing !== null ? app_event_logistics(app_logistics_read(), (string) $editing['id'])['formula'] : null; ?>
+            <?php // Required as soon as formulas exist: a date without formula is left out by the "Formules" filter of the advanced views. ?>
+            <label for="event-formula"><?= app_escape(__('formule')) ?><?php if ($formulas !== []): ?> <span class="field-required" title="<?= app_escape(__('champ_obligatoire')) ?>">*</span><?php endif; ?></label>
+            <select id="event-formula" name="formula"<?= $formulas !== [] ? ' required' : '' ?>>
+              <option value=""><?= app_escape($formulas !== [] ? __('choisir_formule') : __('aucune')) ?></option>
+              <?php foreach ($formulas as $formulaKey => $formulaLabel): ?>
+              <option value="<?= app_escape($formulaKey) ?>"<?= $eventFormula === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             <?php endif; ?>
             <label class="active-toggle event-tutti-option">
               <input type="checkbox" name="tutti" value="1"<?= ($editing['tutti'] ?? false) === true ? ' checked' : '' ?>>
@@ -395,13 +433,19 @@ app_header('Gestion des dates', $user);
           <h2 id="events-list-title" class="sr-only"><?= app_escape(__('dates_enregistrees')) ?></h2>
           <?php if ($events === []): ?>
           <p class="muted-copy"><?= app_escape(__('aucune_date_na_ete_ajoutee_phrase')) ?></p>
+          <?php elseif ($listedEvents === []): ?>
+          <p class="muted-copy"><?= app_escape(__('aucune_date_a_venir')) ?></p>
           <?php else: ?>
-          <div class="managed-events">
-            <?php foreach ($events as $event): ?>
-            <article class="managed-event">
+          <?php app_dates_quick_filter(); ?>
+          <div class="managed-events" data-quick-filter-list>
+            <?php foreach ($listedEvents as $event): ?>
+            <article class="managed-event" data-search="<?= app_escape(app_event_search_text($event)) ?>">
               <div>
                 <strong><?php if (is_string($event['id'] ?? null)): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?></a><?php else: ?><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?><?php endif; ?></strong>
                 <span><?= app_escape((string) ($event['date'] ?? '')) ?><?= !empty($event['end_date']) ? ' – ' . app_escape((string) $event['end_date']) : '' ?><?= ($event['all_day'] ?? false) === true ? ' · ' . app_escape(__('journee_entiere')) : (app_event_time_range($event) !== '' ? ' · ' . app_escape(app_event_time_range($event)) : '') ?></span>
+                <?php if (is_string($event['location'] ?? null) && trim($event['location']) !== ''): ?>
+                <span>⌖ <?= app_escape($event['location']) ?></span>
+                <?php endif; ?>
                 <?php $eventStatus = isset($event['status']) && is_string($event['status']) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending'; ?>
                 <span class="status-badge status-badge-<?= app_escape($eventStatus) ?>"><?= app_escape(app_statuses()[$eventStatus]) ?></span>
                 <?php $eventSections = isset($event['sections']) && is_array($event['sections']) ? app_section_display_items(array_filter($event['sections'], 'is_string')) : []; ?>
@@ -421,6 +465,7 @@ app_header('Gestion des dates', $user);
               </div>
             </article>
             <?php endforeach; ?>
+            <p class="no-filter-results" data-quick-filter-empty hidden><?= app_escape(__('aucune_date_titre_lieu')) ?></p>
           </div>
           <?php endif; ?>
         </section>

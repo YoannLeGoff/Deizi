@@ -43,7 +43,7 @@ if ($event === null || $date === null || !is_string($event['title'] ?? null) || 
 $status = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
 // Artists see the roadmap once the date is confirmed; managers and admins prepare it beforehand.
 // A date marked "roadmap not available" has no roadmap tab at all.
-$showRoadmapTab = app_roadmap_available($event) && ($isManager || $status === 'confirmed');
+$showRoadmapTab = app_user_sees_roadmap($user, ['status' => $status] + $event);
 // Polls hidden from members (by a manager, or on a finished, cancelled or refused date) stay visible to managers.
 $polls = app_visible_polls($event, $user);
 $isConcerned = app_user_concerned_by_event($user, $event);
@@ -68,6 +68,13 @@ $tab = match (true) {
     $requestedTab === 'nouveau-sondage' && $isManager => 'new-poll',
     default => 'details',
 };
+// Phones show the details and the roadmap in one view, and the sections and answers in another
+// ("tab=groupe", the details on large screens).
+$mobileView = match (true) {
+    $requestedTab === 'groupe' => 'group',
+    in_array($tab, ['details', 'feuille-de-route'], true) => 'main',
+    default => '',
+};
 $activePoll = $tab === 'poll' ? $polls[$requestedPollId] : null;
 $roadmap = app_event_roadmap($event);
 $endDate = app_parse_date($event['end_date'] ?? null);
@@ -89,6 +96,36 @@ function eventResponse(array $attendance, string $userId): string
     return app_attendance_response($attendance, $userId);
 }
 
+// Admin space of a date (note and documents annexes), under its comment.
+function renderAdminNote(array $event, array $user): void
+{
+    ?>
+            <?php $adminNote = app_event_admin_note($event); ?>
+            <div class="admin-note">
+              <p class="admin-note-title"><?= app_escape(__('note_admin')) ?> <span class="admin-only-badge" title="<?= app_escape(__('visible_organisateurs_logisticiens_administrateurs_uniquemen')) ?>"><?= app_escape(__('interne')) ?></span><?php if (app_can_manage_logistics($user)): ?> <a class="page-switch" href="logistics.php?event=<?= rawurlencode($event['id']) ?>"><?= app_escape(__('logistique')) ?> <span aria-hidden="true">↗</span></a><?php endif; ?></p>
+              <?php if ($adminNote === ''): ?>
+              <p class="muted-copy"><?= app_escape(__('aucune_note_phrase')) ?> <a class="page-switch" href="manage-events.php?edit=<?= rawurlencode($event['id']) ?>#event-admin-note"><?= app_escape(__('ajouter_note')) ?></a></p>
+              <?php else: ?>
+              <p class="admin-note-text"><?= nl2br(app_linkify($adminNote), false) ?></p>
+              <?php endif; ?>
+              <?php // Documents annexes of the date (contract…), entered in its Logistique page. ?>
+              <?php $eventDocuments = app_logistics_documents(read_json_file(app_data_path('logistics.json'))[$event['id']]['documents'] ?? null); ?>
+              <?php if ($eventDocuments !== []): ?>
+              <div class="admin-note-documents">
+                <p class="admin-note-subtitle"><?= app_escape(__('documents_annexes')) ?><?php if (app_can_manage_logistics($user)): ?> <a class="page-switch" href="<?= app_escape(app_logistics_tab_url($event['id'], 'documents')) ?>"><?= app_escape(__('gerer')) ?></a><?php endif; ?></p>
+                <ul>
+                  <?php foreach ($eventDocuments as $document): ?>
+                  <li><a href="<?= app_escape($document['url']) ?>" target="_blank" rel="noopener noreferrer"><?= app_escape($document['label']) ?> <span aria-hidden="true">↗</span></a> <span class="log-sub"><?= app_escape((string) parse_url($document['url'], PHP_URL_HOST)) ?></span></li>
+                  <?php endforeach; ?>
+                </ul>
+              </div>
+              <?php elseif (app_can_manage_logistics($user)): ?>
+              <p class="admin-note-documents muted-copy"><?= app_escape(__('aucun_document_annexe_phrase')) ?> <a class="page-switch" href="<?= app_escape(app_logistics_tab_url($event['id'], 'documents')) ?>"><?= app_escape(__('ajouter_document')) ?></a></p>
+              <?php endif; ?>
+          </div>
+<?php
+}
+
 $canRespond = array_intersect($visibleLeaves, $userLeaves) !== [];
 $myResponse = eventResponse($attendance, $user['id']);
 
@@ -98,7 +135,7 @@ $responseTotals = ['present' => [], 'absent' => [], 'undecided' => [], ATTENDANC
 $concernedMembers = [];
 // "Réponses par sous-section": every sub-section of the date, for every member who can open it.
 $members = array_filter(read_json_file(app_data_path('users.json')), 'app_is_active_user');
-usort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+usort($members, 'app_compare_display_names');
 if ($isManager) {
     $concernedMembers = array_values(array_filter($members, static fn (array $member): bool => app_user_concerned_by_event($member, $event)));
 }
@@ -108,7 +145,7 @@ foreach ($eventLeaves as $leaf) {
     foreach (app_sort_section_members($members, $leaf) as $member) {
         if (in_array($leaf, app_expand_sections(app_user_sections($member)), true)) {
             $memberResponse = eventResponse($attendance, $member['id']);
-            $responsesBySection[$leaf][$memberResponse][] = $member['username'];
+            $responsesBySection[$leaf][$memberResponse][] = app_user_display_name($member);
             $responseTotals[$memberResponse][$member['id']] = true;
         }
     }
@@ -123,18 +160,73 @@ if ($canSeeHistory) {
 }
 $tabUrl = static fn (string $name): string => 'event.php?id=' . rawurlencode($event['id']) . ($name === 'details' ? '' : '&tab=' . $name);
 
-app_header($event['title'], $user);
+$attendanceLocked = app_event_attendance_locked($event);
+// Header of the page on phones: back to the agenda, PDF of the roadmap, edition of the date.
+$mobileActions = '';
+if ($showRoadmapTab && !app_roadmap_is_empty($roadmap) && $mobileView === 'main') {
+    // Only the roadmap tab holds the printed sheet; menu.js prints it on arrival.
+    $mobileActions .= $tab === 'feuille-de-route'
+        ? '<button type="button" data-print>' . app_escape(__('pdf')) . '</button>'
+        : '<a href="' . app_escape($tabUrl('feuille-de-route')) . '#imprimer">' . app_escape(__('pdf')) . '</a>';
+}
+if ($canEditEvent) {
+    $mobileActions .= '<a href="manage-events.php?edit=' . rawurlencode($event['id']) . '">' . app_escape(__('modifier')) . '</a>';
+}
+$asksAnswer = $canRespond && !$attendanceLocked && $myResponse === ATTENDANCE_NO_RESPONSE && $mobileView !== '';
+app_header($event['title'], $user, [
+    'class' => 'm-event' . ($asksAnswer ? ' m-asks-answer' : ''),
+    'back' => ['index.php#event-' . rawurlencode($event['id']), __('agenda')],
+    'actions' => $mobileActions,
+]);
+
+// Tabs on phones: the polls, then what managers also have on large screens.
+$mobileTabs = [];
+foreach ($polls as $poll) {
+    $isPending = $isConcerned && !$poll['closed'] && app_poll_hidden_reason($event, $poll) === null && !isset($poll['responses'][$user['id']]);
+    $mobileTabs[] = [
+        '<span class="m-tab-label">' . app_escape($poll['question']) . '</span>' . ($isPending ? '<span class="poll-pending-dot"><span class="sr-only">' . app_escape(__('remplir_parentheses')) . '</span></span>' : ''),
+        $tabUrl('sondage-' . $poll['id']),
+        $activePoll !== null && $activePoll['id'] === $poll['id'],
+    ];
+}
+if ($matrixEvent !== null) {
+    $mobileTabs[] = [app_escape(__('presences')), $tabUrl('presences'), $tab === 'presences'];
+}
+if ($isManager) {
+    $mobileTabs[] = [app_escape(__('plus_sondage')), $tabUrl('nouveau-sondage'), $tab === 'new-poll'];
+}
+if ($canSeeHistory) {
+    $mobileTabs[] = [app_escape(__('journal_daudit')), $tabUrl('historique'), $tab === 'historique'];
+}
+$adminNoteHtml = '';
+if ($mobileView === 'main' && app_can_see_admin_note($user)) {
+    ob_start();
+    renderAdminNote($event, $user);
+    $adminNoteHtml = (string) ob_get_clean();
+}
+app_mobile_date_top($event, $showRoadmapTab, $mobileView, $mobileTabs, $tabUrl('details'), $tabUrl('groupe'), $canRespond ? $myResponse : '');
+if ($mobileView === 'main') {
+    app_mobile_date_main($event, $user, $showRoadmapTab ? $roadmap : null, $canEditEvent, $changeNotice, $adminNoteHtml);
+} elseif ($mobileView === 'group') {
+    app_mobile_date_group($event, $user, $responsesBySection, $responseTotals, $canRespond ? $myResponse : '', $attendanceLocked, $polls, count($concernedMembers));
+}
 ?>
-      <section class="management-section">
+      <?php if ($asksAnswer): ?>
+      <section class="m-only m-answer-bar" aria-label="<?= app_escape(__('ma_reponse')) ?>">
+        <h2><?= app_escape(__('mobile_serez_vous_la')) ?></h2>
+        <?php app_mobile_answer_form($event, $myResponse, ['return_page' => 'event', 'section' => ''] + ($mobileView === 'group' ? ['return_tab' => 'groupe'] : [])); ?>
+      </section>
+      <?php endif; ?>
+      <section class="management-section<?= $mobileView !== '' ? ' d-only' : '' ?>">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(__('detail_date_majuscules')) ?></p>
           <?php app_page_links([['Retour à l’agenda', 'index.php#event-' . rawurlencode($event['id'])], $isManager ? [__('tableau_presence'), app_matrix_tab_url()] : null]); ?>
         </div>
         <div class="section-heading">
           <div>
-            <h1><?= app_escape($event['title']) ?><span class="heading-dot">.</span><?= $changeNotice !== null && $changeNotice['type'] === 'changed' ? app_change_badge($changeNotice) : '' ?></h1>
+            <h1><?= app_escape($event['title']) ?><span class="heading-dot">.</span><?= app_change_badge($changeNotice) ?></h1>
             <?php if ($changeNotice !== null): ?>
-            <p class="change-notice"><?= $changeNotice['type'] === 'new' ? app_change_badge($changeNotice) . ' ' . app_escape(__('nouvelle_date_depuis_votre_derniere_visite_phrase')) : app_escape(__('modifie_depuis_votre_derniere_consultation_fields_phrase', ['fields' => implode(', ', array_map('app_label', $changeNotice['fields']))])) ?></p>
+            <p class="change-notice"><?= $changeNotice['type'] === 'new' ? app_escape(__('nouvelle_date_depuis_votre_derniere_visite_phrase')) : app_escape(__('modifie_depuis_votre_derniere_consultation_fields_phrase', ['fields' => implode(', ', array_map('app_label', $changeNotice['fields']))])) ?></p>
             <?php endif; ?>
           </div>
           <div class="page-actions">
@@ -334,7 +426,7 @@ app_header($event['title'], $user);
                       return '<span class="log-sub">—</span>';
                   }
                   return implode(', ', array_map(static function (array $member) use ($userInfo, $flagBadges, $enteredBy): string {
-                      $html = app_escape($member['username']);
+                      $html = app_escape(app_user_display_name($member));
                       foreach ($userInfo as $flag) {
                           if (($member[$flag] ?? false) === true) {
                               $html .= ' <span class="account-flag account-flag-' . $flag . '">' . $flagBadges[$flag] . '</span>';
@@ -400,7 +492,7 @@ app_header($event['title'], $user);
                 <option value=""><?= app_escape(__('choisir_membre')) ?></option>
                 <?php foreach ($proxyMembers as $member): ?>
                 <?php $current = $activePoll['responses'][$member['id']] ?? null; ?>
-                <option value="<?= app_escape($member['id']) ?>"><?= app_escape($member['username']) ?> — <?= $current !== null ? app_escape($activePoll['options'][$current]) : __('sans_reponse_minuscule') ?></option>
+                <option value="<?= app_escape($member['id']) ?>"><?= app_escape(app_user_display_name($member)) ?> — <?= $current !== null ? app_escape($activePoll['options'][$current]) : __('sans_reponse_minuscule') ?></option>
                 <?php endforeach; ?>
               </select>
               <label class="sr-only" for="poll-proxy-option"><?= app_escape(__('reponse')) ?></label>
@@ -438,13 +530,13 @@ app_header($event['title'], $user);
             <p class="muted-copy"><?= app_escape(__('personne_na_encore_repondu_ce_sondage_phrase')) ?></p>
             <?php else: ?>
             <?php // Filter on the login, first name or last name (menu.js; ignores case and accents). ?>
-            <div class="poll-detail-filter" data-poll-filter hidden>
+            <div class="quick-filter" data-quick-filter hidden>
               <label for="poll-detail-search"><?= app_escape(__('filtrer')) ?></label>
               <input id="poll-detail-search" type="search" placeholder="<?= app_escape(__('identifiant_prenom_nom')) ?>" autocomplete="off" aria-describedby="poll-detail-count">
-              <span class="field-help" id="poll-detail-count" aria-live="polite" data-poll-filter-count></span>
+              <span class="field-help" id="poll-detail-count" aria-live="polite" data-quick-filter-count></span>
             </div>
             <div class="log-scroll">
-              <table class="log-table poll-detail-table" data-poll-filter-table>
+              <table class="log-table poll-detail-table" data-quick-filter-list>
                 <thead>
                   <tr>
                     <th scope="col"><?= app_escape(__('identifiant')) ?></th>
@@ -462,8 +554,8 @@ app_header($event['title'], $user);
                 <tbody>
                   <?php foreach ($respondents as $member): ?>
                   <?php $answer = $activePoll['responses'][$member['id']]; ?>
-                  <tr data-search="<?= app_escape(implode(' ', [$member['username'], (string) ($member['first_name'] ?? ''), (string) ($member['last_name'] ?? '')])) ?>">
-                    <th scope="row"><?= app_escape($member['username']) ?><?php if (isset($enteredBy[$member['id']])): ?> <span class="poll-entered-by"><?= app_escape(__('saisi_name_parentheses', ['name' => $enteredBy[$member['id']]])) ?></span><?php endif; ?></th>
+                  <tr data-search="<?= app_escape(implode(' ', [app_user_display_name($member), $member['username'], (string) ($member['first_name'] ?? ''), (string) ($member['last_name'] ?? '')])) ?>">
+                    <th scope="row"><?= app_escape(app_user_display_name($member)) ?><?php if (isset($enteredBy[$member['id']])): ?> <span class="poll-entered-by"><?= app_escape(__('saisi_name_parentheses', ['name' => $enteredBy[$member['id']]])) ?></span><?php endif; ?></th>
                     <td><?= app_escape((string) ($member['first_name'] ?? '')) ?></td>
                     <td><?= app_escape((string) ($member['last_name'] ?? '')) ?></td>
                     <?php foreach ($userInfo as $flag): ?>
@@ -474,7 +566,7 @@ app_header($event['title'], $user);
                     <?php endforeach; ?>
                   </tr>
                   <?php endforeach; ?>
-                  <tr data-poll-filter-empty hidden>
+                  <tr data-quick-filter-empty hidden>
                     <td colspan="<?= 3 + count($userInfo) + count($activePoll['options']) ?>" class="muted-copy"><?= app_escape(__('aucun_membre_correspond_ce_filtre_phrase')) ?></td>
                   </tr>
                 </tbody>
@@ -537,7 +629,9 @@ app_header($event['title'], $user);
           <div class="matrix-toolbar">
             <?php app_matrix_legend($canSeeHistory); ?>
           </div>
-          <?php app_matrix_render($user, [$matrixEvent], app_matrix_members($user), 'attendance-matrix.php', ['return_event' => $event['id']], true); ?>
+          <?php $canCorrect = app_can_correct_attendance($user, $event); ?>
+          <?php if ($canCorrect): ?><p class="muted-copy"><?= app_escape(__('presences_date_terminee_aide')) ?></p><?php endif; ?>
+          <?php app_matrix_render($user, [$matrixEvent], app_matrix_members($user), 'attendance-matrix.php', ['return_event' => $event['id']], true, $canCorrect); ?>
         </section>
         <?php elseif ($tab === 'details'): ?>
         <section class="management-panel detail-panel has-tabs" aria-label="<?= app_escape(__('details_date')) ?>">
@@ -554,6 +648,11 @@ app_header($event['title'], $user);
             <?php if ($location !== ''): ?>
             <dt><?= app_escape(__('lieu')) ?></dt>
             <dd><?= app_escape($location) ?></dd>
+            <?php endif; ?>
+            <?php if (app_can_manage_logistics($user)): ?>
+            <?php $eventFormula = app_event_logistics(app_logistics_read(), $event['id'])['formula']; ?>
+            <dt><?= app_escape(__('formule')) ?></dt>
+            <dd><?php if ($eventFormula !== null): ?><?= app_escape(app_logistics_formulas()[$eventFormula]) ?><?php else: ?><span class="muted-copy"><?= app_escape(__('sans_formule')) ?></span><?php endif; ?></dd>
             <?php endif; ?>
             <?php if ($validUrl): ?>
             <dt><?= app_escape(__('lien')) ?></dt>
@@ -576,38 +675,13 @@ app_header($event['title'], $user);
             </aside>
             <?php endif; ?>
             <?php // Admin space (note and documents annexes), under the comment. ?>
-            <?php if ($showAdminNote): ?>
-            <?php $adminNote = app_event_admin_note($event); ?>
-            <div class="admin-note">
-              <p class="admin-note-title"><?= app_escape(__('note_admin')) ?> <span class="admin-only-badge" title="<?= app_escape(__('visible_organisateurs_logisticiens_administrateurs_uniquemen')) ?>"><?= app_escape(__('interne')) ?></span><?php if (app_can_manage_logistics($user)): ?> <a class="page-switch" href="logistics.php?event=<?= rawurlencode($event['id']) ?>"><?= app_escape(__('logistique')) ?> <span aria-hidden="true">↗</span></a><?php endif; ?></p>
-              <?php if ($adminNote === ''): ?>
-              <p class="muted-copy"><?= app_escape(__('aucune_note_phrase')) ?> <a class="page-switch" href="manage-events.php?edit=<?= rawurlencode($event['id']) ?>#event-admin-note"><?= app_escape(__('ajouter_note')) ?></a></p>
-              <?php else: ?>
-              <p class="admin-note-text"><?= nl2br(app_linkify($adminNote), false) ?></p>
-              <?php endif; ?>
-              <?php // Documents annexes of the date (contract…), entered in its Logistique page. ?>
-              <?php $eventDocuments = app_logistics_documents(read_json_file(app_data_path('logistics.json'))[$event['id']]['documents'] ?? null); ?>
-              <?php if ($eventDocuments !== []): ?>
-              <div class="admin-note-documents">
-                <p class="admin-note-subtitle"><?= app_escape(__('documents_annexes')) ?><?php if (app_can_manage_logistics($user)): ?> <a class="page-switch" href="<?= app_escape(app_logistics_tab_url($event['id'], 'documents')) ?>"><?= app_escape(__('gerer')) ?></a><?php endif; ?></p>
-                <ul>
-                  <?php foreach ($eventDocuments as $document): ?>
-                  <li><a href="<?= app_escape($document['url']) ?>" target="_blank" rel="noopener noreferrer"><?= app_escape($document['label']) ?> <span aria-hidden="true">↗</span></a> <span class="log-sub"><?= app_escape((string) parse_url($document['url'], PHP_URL_HOST)) ?></span></li>
-                  <?php endforeach; ?>
-                </ul>
-              </div>
-              <?php elseif (app_can_manage_logistics($user)): ?>
-              <p class="admin-note-documents muted-copy"><?= app_escape(__('aucun_document_annexe_phrase')) ?> <a class="page-switch" href="<?= app_escape(app_logistics_tab_url($event['id'], 'documents')) ?>"><?= app_escape(__('ajouter_document')) ?></a></p>
-              <?php endif; ?>
-          </div>
-          <?php endif; ?>
+            <?php if ($showAdminNote) { renderAdminNote($event, $user); } ?>
           </div>
 
           </div>
           <?php endif; ?>
 
           <?php if ($canRespond): ?>
-          <?php $attendanceLocked = app_event_attendance_locked($event); ?>
           <form class="attendance-form detail-attendance<?= $attendanceLocked ? ' is-locked' : '' ?>" method="post" action="attendance-action.php">
             <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
             <input type="hidden" name="event_id" value="<?= app_escape($event['id']) ?>">

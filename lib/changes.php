@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// "Nouveau" / "Modifié" labels: dates created or changed since a member last opened them.
+// Red dot of the dates created or changed since a member last opened them.
 // Each date keeps its creation time and its last changes of fields useful to members
 // ("created_at", "changes"); data/seen.json keeps, per member, when tracking started for them
 // ("since") and when they last opened each date ("events").
@@ -128,18 +128,18 @@ function app_mark_event_seen(array $user, string $eventId): void
     });
 }
 
-// Mark placed after a date title: a "Nouveau" label, or a bright red dot in superscript for a
-// changed date, whose tooltip lists the changes ("Modifié depuis votre dernière consultation : horaire, lieu").
+// Mark placed after a date title: a bright red dot in superscript for a new or changed date, whose
+// tooltip says which ("Nouvelle date depuis votre dernière visite", or the changes: "Modifié depuis
+// votre dernière consultation : horaire, lieu").
 function app_change_badge(?array $notice): string
 {
     if ($notice === null) {
         return '';
     }
-    if ($notice['type'] === 'new') {
-        $title = __('nouvelle_date_depuis_votre_derniere_visite');
-        return '<span class="change-badge is-new" title="' . app_escape($title) . '">' . app_escape(__('nouveau')) . '<span class="sr-only"> — ' . app_escape($title) . '</span></span>';
-    }
-    $title = __('modifie_depuis_votre_derniere_consultation_fields', ['fields' => implode(', ', array_map('app_label', $notice['fields']))]);
+    // The same red dot for a new date and a changed one, to draw the eye; the tooltip tells which.
+    $title = $notice['type'] === 'new'
+        ? __('nouvelle_date_depuis_votre_derniere_visite')
+        : __('modifie_depuis_votre_derniere_consultation_fields', ['fields' => implode(', ', array_map('app_label', $notice['fields']))]);
     return '<sup class="change-dot" title="' . app_escape($title) . '"><span class="sr-only">' . app_escape($title) . '</span></sup>';
 }
 

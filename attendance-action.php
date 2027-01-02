@@ -93,11 +93,14 @@ if (!$found || !$authorized) {
 
 app_flash(__('votre_reponse_ete_enregistree_answer_phrase', ['answer' => app_label($validResponses[$response])]));
 if ($returnPage === 'event') {
-    app_redirect('event.php?id=' . rawurlencode($eventId));
+    // Phones answer from the group or roadmap view, and come back to it.
+    $returnTab = in_array($_POST['return_tab'] ?? null, ['groupe', 'feuille-de-route'], true) ? '&tab=' . $_POST['return_tab'] : '';
+    app_redirect('event.php?id=' . rawurlencode($eventId) . $returnTab);
 }
 $page = $returnPage === 'agenda' ? 'agenda.php' : 'index.php';
 $presenceInput = $_POST['presence'] ?? '';
-$presenceQuery = is_string($presenceInput) && isset(ATTENDANCE_FILTERS[$presenceInput]) ? '&presence=' . $presenceInput : '';
+$presenceQuery = is_string($presenceInput) && (isset(ATTENDANCE_FILTERS[$presenceInput]) || $presenceInput === ATTENDANCE_TO_ANSWER) ? '&presence=' . $presenceInput : '';
 $yearsInput = $_POST['annees'] ?? null;
 $yearsQuery = $page === 'agenda.php' && is_string($yearsInput) && preg_match('/^[0-9,]{0,100}$/', $yearsInput) === 1 ? '&annees=' . $yearsInput : '';
-app_redirect($page . '?section=' . rawurlencode($returnSection) . $presenceQuery . $yearsQuery . '#event-' . rawurlencode($eventId));
+$pastQuery = ($_POST['passees'] ?? '') === '1' ? '&passees=1' : '';
+app_redirect($page . '?section=' . rawurlencode($returnSection) . $presenceQuery . $yearsQuery . $pastQuery . '#event-' . rawurlencode($eventId));

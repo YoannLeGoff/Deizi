@@ -5,8 +5,8 @@ require __DIR__ . '/lib/bootstrap.php';
 // Administrators manage every account. Organizers create accounts and edit artists and managers
 // (role among these two, sections, scope, flags); they do not deactivate accounts, change passwords,
 // renew iCal links or log in as another member. Managers only reach the photo and the login of
-// the artists and managers of their scope (from the Trombinoscope). Changes of login, first name,
-// last name, title and photo go to the audit journal, shown to administrators in a tab.
+// the artists and managers of their scope (from the Trombinoscope), and their nickname. Changes of
+// login, nickname, first name, last name, title and photo go to the audit journal, shown to administrators in a tab.
 $actor = app_require_roles(EVENT_MANAGER_ROLES);
 $actorIsAdmin = $actor['role'] === 'admin';
 $profileOnly = !in_array($actor['role'], ACCOUNT_MANAGER_ROLES, true);
@@ -58,6 +58,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         app_flash($error ?? __('lidentifiant_maintenant_name_transmettez_titulaire', ['name' => $newUsername]), $error === null ? 'success' : 'error');
         app_redirect($returnUrl);
+    }
+    // Deletion of an account: administrators only, once the account has been deactivated, never
+    // their own. The account goes with its personal data (responses to the dates and polls, photo,
+    // "Rester connecté", notifications, dates already seen, town, vehicles and declarations of
+    // mileage expenses not accepted); the accepted declarations are kept until their term, the
+    // audit journal keeps its history under its login, and its announcements stay, signed "compte supprimé".
+    if ($action === 'delete') {
+        $error = null;
+        $deleted = null;
+        if (!$actorIsAdmin || app_impersonator() !== null) {
+            $error = __('vous_pouvez_modifier_ce_compte_phrase');
+        } elseif (!is_string($postedId) || $postedId === '' || $postedId === (string) $actor['id']) {
+            $error = __('demande_invalide_phrase');
+        } else {
+            update_json_file($usersPath, static function (array $users) use ($actor, $postedId, &$error, &$deleted): array {
+                foreach ($users as $index => $account) {
+                    if (!is_array($account) || ($account['id'] ?? null) !== $postedId) {
+                        continue;
+                    }
+                    if (($account['active'] ?? false) === true) {
+                        $error = __('desactivez_compte_avant_supprimer');
+                        return $users;
+                    }
+                    $deleted = $account;
+                    unset($users[$index]);
+                    app_attendance_log_append([app_account_log_entry($account, 'delete', (string) $account['username'], '', $actor)]);
+                    return array_values($users);
+                }
+                $error = __('ce_compte_nexiste_plus_phrase');
+                return $users;
+            });
+        }
+        if ($deleted !== null) {
+            update_json_file(app_data_path('events.json'), static function (array $events) use ($postedId): array {
+                foreach ($events as &$event) {
+                    if (!is_array($event)) {
+                        continue;
+                    }
+                    if (is_array($event['attendance'] ?? null)) {
+                        unset($event['attendance'][$postedId]);
+                    }
+                    if (is_array($event['polls'] ?? null)) {
+                        foreach ($event['polls'] as &$poll) {
+                            if (is_array($poll)) {
+                                unset($poll['responses'][$postedId], $poll['entered_by'][$postedId]);
+                            }
+                        }
+                        unset($poll);
+                    }
+                }
+                unset($event);
+                return $events;
+            });
+            update_json_file(app_data_path('seen.json'), static function (array $seen) use ($postedId): array {
+                unset($seen[$postedId]);
+                return $seen;
+            });
+            update_json_file(app_data_path('announcements.json'), static function (array $announcements) use ($postedId): array {
+                foreach ($announcements as &$announcement) {
+                    if (is_array($announcement) && is_array($announcement['dismissed'] ?? null)) {
+                        $announcement['dismissed'] = array_values(array_diff($announcement['dismissed'], [$postedId]));
+                    }
+                }
+                unset($announcement);
+                return $announcements;
+            });
+            if (app_mileage_member_data(read_json_file(app_data_path('mileage.json')), $postedId) !== null) {
+                update_json_file(app_data_path('mileage.json'), static fn (array $raw): array => app_mileage_erase_member($raw, $postedId, MILEAGE_ERASED_WITH_ACCOUNT));
+            }
+            app_remember_forget_user($postedId);
+            app_push_unsubscribe(null, $postedId);
+            app_delete_photo(app_user_photo($deleted));
+            app_flash(__('compte_name_supprime', ['name' => (string) $deleted['username']]));
+            app_redirect('users.php');
+        }
+        app_flash($error ?? __('demande_invalide_phrase'), 'error');
+        app_redirect('user.php?id=' . rawurlencode(is_string($postedId) ? $postedId : ''));
+    }
+    // Nickname alone: managers for their scope (the others change it in the account form).
+    if ($action === 'nickname') {
+        $error = is_string($postedId) && $postedId !== ''
+            ? app_save_nickname($postedId, $_POST['nickname'] ?? '', $actor, static fn (array $account): bool => app_can_rename_account($actor, $account))
+            : __('demande_invalide_phrase');
+        app_flash($error ?? __('pseudo_enregistre'), $error === null ? 'success' : 'error');
+        app_redirect('user.php?id=' . rawurlencode(is_string($postedId) ? $postedId : '') . '#pseudo');
     }
     if ($profileOnly) {
         http_response_code(403);
@@ -230,9 +315,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $saved = true;
             $before = $target;
-            // First name, last name and title changes go to the audit journal.
+            // Nickname, first name, last name and title changes go to the audit journal.
             $logEntries = [];
-            foreach (['first_name', 'last_name', 'title'] as $field) {
+            foreach (['nickname', 'first_name', 'last_name', 'title'] as $field) {
                 $old = is_string($target[$field] ?? null) ? $target[$field] : '';
                 $new = is_string($users[$targetIndex][$field] ?? null) ? $users[$targetIndex][$field] : '';
                 if ($old !== $new) {
@@ -325,7 +410,7 @@ $managedSections = $isNew ? [] : app_user_managed_sections(['role' => 'manager']
 $managedLeaves = app_expand_sections($managedSections);
 $sectionLabels = app_section_labels();
 
-app_header($isNew ? __('nouveau_compte') : (string) $account['username'], $actor);
+app_header($isNew ? __('nouveau_compte') : app_user_display_name($account), $actor);
 ?>
       <section class="management-section">
         <div class="eyebrow-row">
@@ -334,7 +419,7 @@ app_header($isNew ? __('nouveau_compte') : (string) $account['username'], $actor
         </div>
         <div class="section-heading">
           <div>
-            <h1><?= $isNew ? __('nouveau_compte') : app_escape((string) $account['username']) ?><span class="heading-dot">.</span></h1>
+            <h1><?= $isNew ? __('nouveau_compte') : app_escape(app_user_display_name($account)) ?><span class="heading-dot">.</span></h1>
           </div>
         </div>
 
@@ -375,6 +460,10 @@ endif; ?>
         <?php if (!$isNew && !$profileOnly): ?>
         <section class="management-panel" aria-label="<?= app_escape(__('resume_compte')) ?>">
           <dl class="event-detail-list">
+            <?php if (trim((string) ($account['nickname'] ?? '')) !== ''): ?>
+            <dt><?= app_escape(__('pseudo_membre')) ?></dt>
+            <dd><?= app_escape((string) $account['nickname']) ?></dd>
+            <?php endif; ?>
             <?php $fullName = trim((string) ($account['first_name'] ?? '') . ' ' . (string) ($account['last_name'] ?? '')); ?>
             <?php if ($fullName !== ''): ?>
             <dt><?= app_escape(__('nom')) ?></dt>
@@ -435,7 +524,7 @@ endif; ?>
             <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
             <input type="hidden" name="action" value="start">
             <input type="hidden" name="user_id" value="<?= app_escape($accountId) ?>">
-            <button class="secondary-button compact-button" type="submit"><?= app_escape(__('connecter_tant_name', ['name' => (string) $account['username']])) ?></button>
+            <button class="secondary-button compact-button" type="submit"><?= app_escape(__('connecter_tant_name', ['name' => app_user_display_name($account)])) ?></button>
             <span class="field-help"><?= app_escape(__('saisies_seront_enregistrees_nom_name', ['name' => $account['username'] . '-i-' . $actor['username']])) ?></span>
           </form>
           <?php endif; ?>
@@ -467,7 +556,19 @@ endif; ?>
         <?php endif; ?>
 
         <?php if ($profileOnly): ?>
-        <?php // Managers: photo and login only. ?>
+        <?php // Managers: photo, nickname and login only. ?>
+        <section class="management-panel account-self" id="pseudo" aria-labelledby="nickname-title">
+          <h2 class="detail-heading" id="nickname-title"><?= app_escape(__('pseudo_membre')) ?></h2>
+          <form method="post" action="user.php" class="form-stack">
+            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
+            <input type="hidden" name="action" value="nickname">
+            <input type="hidden" name="id" value="<?= app_escape($accountId) ?>">
+            <label for="profile-nickname"><?= app_escape(__('pseudo_membre')) ?> <span class="field-optional"><?= app_escape(__('facultatif_parentheses')) ?></span></label>
+            <input id="profile-nickname" name="nickname" maxlength="<?= USER_NICKNAME_MAX_LENGTH ?>" autocomplete="off" value="<?= app_escape((string) ($account['nickname'] ?? '')) ?>">
+            <p class="field-help"><?= app_escape(__('pseudo_membre_aide')) ?></p>
+            <div class="form-actions"><button class="secondary-button compact-button" type="submit"><?= app_escape(__('enregistrer')) ?></button></div>
+          </form>
+        </section>
         <?php elseif (!$canEdit): ?>
         <p class="management-panel muted-copy"><?= app_escape(__('seul_administrateur_peut_modifier_ce_compte_phrase')) ?></p>
         <?php else: ?>
@@ -503,6 +604,11 @@ endif; ?>
               <p class="field-help"><?= app_escape(__('fonction_membre_dans_lassociation_saffiche_place')) ?></p>
             </div>
             <?php endif; ?>
+            <div>
+              <label for="account-nickname"><?= app_escape(__('pseudo_membre')) ?> <span class="field-optional"><?= app_escape(__('facultatif_parentheses')) ?></span></label>
+              <input id="account-nickname" name="nickname" maxlength="<?= USER_NICKNAME_MAX_LENGTH ?>" autocomplete="off" value="<?= app_escape($isNew ? '' : (string) ($account['nickname'] ?? '')) ?>">
+              <p class="field-help"><?= app_escape(__('pseudo_membre_aide')) ?></p>
+            </div>
             <div class="form-grid account-identity">
               <div>
                 <label for="account-first-name"><?= app_escape(__('prenom')) ?> <span class="field-optional"><?= app_escape(__('facultatif_parentheses')) ?></span></label>
@@ -560,7 +666,7 @@ endif; ?>
                 foreach (app_read_users_with_migration() as $other) {
                     if (is_array($other) && ($other['id'] ?? null) !== $accountId) {
                         foreach (app_user_section_leads($other) as $leaf) {
-                            $currentLeads[$leaf] = (string) $other['username'];
+                            $currentLeads[$leaf] = app_user_display_name($other);
                         }
                     }
                 }
@@ -610,6 +716,25 @@ endif; ?>
               <button class="primary-button" type="submit"><?= $isNew ? __('creer_compte') : __('enregistrer_modifications') ?></button>
               <a class="secondary-button" href="users.php"><?= app_escape(__('annuler')) ?></a>
             </div>
+          </form>
+        </section>
+        <?php endif; ?>
+
+        <?php // Deletion: administrators, once the account is deactivated (never their own). ?>
+        <?php if (!$isNew && $actorIsAdmin && $tab === 'fiche' && ($account['active'] ?? false) !== true && (string) $account['id'] !== (string) $actor['id'] && app_impersonator() === null): ?>
+        <section class="management-panel account-delete" aria-labelledby="account-delete-title">
+          <h2 class="detail-heading" id="account-delete-title"><?= app_escape(__('supprimer_compte')) ?></h2>
+          <p class="muted-copy"><?= app_escape(__('supprimer_compte_aide')) ?></p>
+          <?php $mileageStored = app_mileage_member_data(read_json_file(app_data_path('mileage.json')), (string) $account['id']); ?>
+          <?php if ($mileageStored !== null): ?>
+          <?php $mileageStatuses = array_column($mileageStored['declarations'], 'status'); ?>
+          <p><?= app_escape(__('mileage_suppression_compte', ['erased' => count(array_intersect($mileageStatuses, MILEAGE_ERASED_WITH_ACCOUNT)), 'kept' => count(array_keys($mileageStatuses, 'accepted', true))])) ?></p>
+          <?php endif; ?>
+          <form method="post" action="user.php" onsubmit="return confirm(<?= app_escape(json_encode(__('supprimer_definitivement_compte_name', ['name' => app_user_display_name($account)]), JSON_UNESCAPED_UNICODE)) ?>);">
+            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" value="<?= app_escape($accountId) ?>">
+            <div class="form-actions"><button class="danger-button compact-button" type="submit"><?= app_escape(__('supprimer_compte')) ?></button></div>
           </form>
         </section>
         <?php endif; ?>

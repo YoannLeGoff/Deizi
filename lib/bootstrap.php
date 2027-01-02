@@ -115,6 +115,16 @@ function app_event_attendance_locked(array $event): bool
     return in_array($event['status'] ?? null, ATTENDANCE_LOCKED_STATUSES, true);
 }
 
+// Administrators still correct the attendance of a finished date once it is past, date by date, in
+// the Présences tab of its page only (never in the table of all dates).
+function app_can_correct_attendance(array $user, array $event): bool
+{
+    $lastDay = is_string($event['end_date'] ?? null) && $event['end_date'] !== '' ? $event['end_date'] : (string) ($event['date'] ?? '');
+    return ($user['role'] ?? null) === 'admin'
+        && ($event['status'] ?? null) === 'completed'
+        && $lastDay <= (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
+}
+
 // Statuses of the dates artists do not see in the agenda (and its iCal feed).
 const AGENDA_HIDDEN_STATUSES_FOR_ARTISTS = ['refused'];
 
@@ -127,13 +137,13 @@ const HOME_HIDDEN_STATUSES = ['refused'];
 // A colour chosen in Configuration > Statuts replaces the button background; the other colours
 // are then derived from it (see app_status_palette()).
 const STATUS_DEFAULT_PALETTES = [
-    'lead' => ['bg' => '#e3d8f2', 'fg' => '#4e3778', 'accent' => '#9b7fc4', 'cell' => '#ece4f6'],
-    'pending' => ['bg' => '#ccebd1', 'fg' => '#275a35', 'accent' => '#8fc99b', 'cell' => '#e3f3e6'],
-    'confirmed' => ['bg' => '#54ed68', 'fg' => '#123d1c', 'accent' => '#24bd4a', 'cell' => '#b9ecc4'],
-    'completed' => ['bg' => '#202326', 'fg' => '#ffffff', 'accent' => '#292b2d', 'cell' => '#dcdcdc'],
-    'cancelled' => ['bg' => '#d4d7d8', 'fg' => '#3f4447', 'accent' => '#90969a', 'cell' => '#f1f1f0'],
-    'refused' => ['bg' => '#f3d3d5', 'fg' => '#7a2028', 'accent' => '#c4646c', 'cell' => '#f8e7e8'],
-    'information' => ['bg' => '#b8e3ed', 'fg' => '#07576b', 'accent' => '#087e95', 'cell' => '#cfe8ef'],
+    'lead' => ['bg' => '#e6dbf5', 'fg' => '#4e3778', 'accent' => '#9b7fc4', 'cell' => '#f0e9f9'],
+    'pending' => ['bg' => '#dcf1e2', 'fg' => '#275a35', 'accent' => '#8fc99b', 'cell' => '#e9f6ec'],
+    'confirmed' => ['bg' => '#8fd6a5', 'fg' => '#0d4527', 'accent' => '#3f9f62', 'cell' => '#b5e6c3'],
+    'completed' => ['bg' => '#0b0c0d', 'fg' => '#ffffff', 'accent' => '#10303b', 'cell' => '#dcdfdd'],
+    'cancelled' => ['bg' => '#dcdfdd', 'fg' => '#4b5d65', 'accent' => '#8d9296', 'cell' => '#f1f1f0'],
+    'refused' => ['bg' => '#f8d9d8', 'fg' => '#7a2028', 'accent' => '#c4646c', 'cell' => '#fbebea'],
+    'information' => ['bg' => '#dcedef', 'fg' => '#075f70', 'accent' => '#07708a', 'cell' => '#e3f1f3'],
 ];
 
 const ATTENDANCE_RESPONSES = [
@@ -144,6 +154,9 @@ const ATTENDANCE_RESPONSES = [
 // A member who has not answered yet: no answer is selected for them, and they are counted apart.
 const ATTENDANCE_NO_RESPONSE = 'none';
 const ATTENDANCE_NO_RESPONSE_LABEL = 'Sans réponse';
+// Filter of the agenda on phones: the dates the member can still answer (without an answer, and
+// not finished, cancelled or refused).
+const ATTENDANCE_TO_ANSWER = 'a-repondre';
 // "Mes réponses" filter of the agenda: the three answers and the dates not answered yet.
 const ATTENDANCE_FILTERS = ['present' => 'Présent', 'undecided' => 'Je ne sais pas', 'absent' => 'Absent', ATTENDANCE_NO_RESPONSE => ATTENDANCE_NO_RESPONSE_LABEL];
 
@@ -158,8 +171,10 @@ function app_attendance_response(mixed $attendance, string $userId): string
 const ACCOUNT_FLAGS = [
     'minor' => 'Mineur',
     'vegetarian' => 'Végétarien',
+    // Member invited for some dates, listed apart within each sub-section of the attendance matrix.
+    'guest' => 'Guest',
 ];
-// Optional identity of an account: first name, last name and gender ("" = not given).
+// Optional identity of an account: nickname, first name, last name and gender ("" = not given).
 const ACCOUNT_GENDERS = ['F' => 'Femme', 'M' => 'Homme', 'X' => 'Autre'];
 // "Vue par défaut" of an account showing every section (stored in default_view).
 const DEFAULT_VIEW_ALL = 'all';
@@ -207,10 +222,67 @@ function app_account_identity_input(array $input): array
 {
     $gender = $input['gender'] ?? '';
     return [
+        'nickname' => app_clean_line($input['nickname'] ?? '', USER_NICKNAME_MAX_LENGTH),
         'first_name' => app_clean_line($input['first_name'] ?? '', 60),
         'last_name' => app_clean_line($input['last_name'] ?? '', 60),
         'gender' => is_string($gender) && isset(ACCOUNT_GENDERS[$gender]) ? $gender : '',
     ];
+}
+
+const USER_NICKNAME_MAX_LENGTH = 32;
+
+// Name under which a member appears to the others: their nickname ("Pseudo"), otherwise their
+// first name followed by the initial of their last name ("JeanM"), otherwise their login.
+// The login itself stays the identifier used to log in and in the journals.
+function app_user_display_name(array $user): string
+{
+    $nickname = trim((string) ($user['nickname'] ?? ''));
+    if ($nickname !== '') {
+        return $nickname;
+    }
+    $firstName = trim((string) ($user['first_name'] ?? ''));
+    if ($firstName !== '') {
+        return $firstName . mb_strtoupper(mb_substr(trim((string) ($user['last_name'] ?? '')), 0, 1));
+    }
+    return (string) ($user['username'] ?? '');
+}
+
+// Saves the nickname of the account $accountId ("" removes it) when $allowed($account) accepts
+// it, and records the change in the audit journal. Returns an error message, or null.
+function app_save_nickname(string $accountId, mixed $input, array $actor, callable $allowed): ?string
+{
+    $nickname = app_clean_line(is_string($input) ? $input : '', USER_NICKNAME_MAX_LENGTH);
+    $error = null;
+    update_json_file(app_data_path('users.json'), static function (array $users) use ($accountId, $nickname, $actor, $allowed, &$error): array {
+        foreach ($users as $index => $account) {
+            if (!is_array($account) || ($account['id'] ?? null) !== $accountId) {
+                continue;
+            }
+            if (!$allowed($account)) {
+                $error = __('vous_pouvez_modifier_ce_compte_phrase');
+                return $users;
+            }
+            $old = is_string($account['nickname'] ?? null) ? $account['nickname'] : '';
+            if ($old !== $nickname) {
+                if ($nickname === '') {
+                    unset($users[$index]['nickname']);
+                } else {
+                    $users[$index]['nickname'] = $nickname;
+                }
+                app_attendance_log_append([app_account_log_entry($users[$index], 'nickname', $old, $nickname, $actor)]);
+            }
+            return $users;
+        }
+        $error = __('ce_compte_nexiste_plus_phrase');
+        return $users;
+    });
+    return $error;
+}
+
+// Sorts accounts (or member rows carrying a "name") by the name shown.
+function app_compare_display_names(array $first, array $second): int
+{
+    return strcasecmp($first['name'] ?? app_user_display_name($first), $second['name'] ?? app_user_display_name($second));
 }
 
 const SECTION_COLORS = [
@@ -663,6 +735,18 @@ function app_user_managed_leaves(array $user): array
     return app_expand_sections(app_user_managed_sections($user));
 }
 
+// Agenda filter "Mon périmètre" (value of the "section" parameter; a hyphen, so that it never
+// matches a section id).
+const AGENDA_SCOPE_FILTER = 'mon-perimetre';
+
+// Sub-sections of the "Mon périmètre" filter: those a manager manages and those the member is the
+// responsable of ("Responsable de section"). Empty for everyone else.
+function app_user_agenda_scope(array $user): array
+{
+    $managed = ($user['role'] ?? null) === 'manager' ? app_user_managed_leaves($user) : [];
+    return array_values(array_unique([...$managed, ...app_user_section_leads($user)]));
+}
+
 // Reads users.json, converting legacy section labels on the way.
 function app_read_users_with_migration(): array
 {
@@ -751,7 +835,7 @@ const DEFAULT_SITE_TAGLINE = 'L’agenda Kerlenn Pondi';
 const DEIZI_SOURCE_URL = 'https://github.com/YoannLeGoff/Deizi';
 // Version of the application, shown on the About page; its release notes are in releases/ and on
 // the releases page of the source code.
-const DEIZI_VERSION = '1.1.0';
+const DEIZI_VERSION = '1.2.0';
 const DEIZI_LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 function app_source_url(): string
@@ -836,6 +920,42 @@ function app_site_logo_url(string $key): ?string
     return $logo === null ? null : 'logo.php?' . http_build_query(['kind' => $key, 'v' => $logo]);
 }
 
+// White version (PNG) of a dark logo cut out on a transparent background, which would vanish on the
+// black header; null for any other image (in colours, light, with its own background), shown as it is.
+function app_white_logo(string $path): ?string
+{
+    $source = function_exists('imagecreatefromstring') ? @imagecreatefromstring((string) file_get_contents($path)) : false;
+    if ($source === false) {
+        return null;
+    }
+    imagepalettetotruecolor($source);
+    [$width, $height] = [imagesx($source), imagesy($source)];
+    $step = max(1, intdiv(max($width, $height), 200));
+    $visible = $dark = $clear = 0;
+    for ($y = 0; $y < $height; $y += $step) {
+        for ($x = 0; $x < $width; $x += $step) {
+            $color = imagecolorat($source, $x, $y);
+            // GD: 0 is opaque, 127 fully transparent.
+            $alpha = ($color >> 24) & 0x7F;
+            if ($alpha > 100) {
+                $clear++;
+            } elseif ($alpha < 30) {
+                $visible++;
+                $dark += max(($color >> 16) & 0xFF, ($color >> 8) & 0xFF, $color & 0xFF) < 90 ? 1 : 0;
+            }
+        }
+    }
+    if ($visible === 0 || $dark < 0.97 * $visible || $clear < 0.05 * ($clear + $visible)) {
+        return null;
+    }
+    imagealphablending($source, false);
+    imagesavealpha($source, true);
+    imagefilter($source, IMG_FILTER_BRIGHTNESS, 255);
+    ob_start();
+    imagepng($source);
+    return (string) ob_get_clean();
+}
+
 function app_site_title(): string
 {
     return app_site_identity()['title'];
@@ -852,7 +972,7 @@ function app_data_path(string $filename): string
 {
     // Texts corrected in Configuration > Langues: one file per language.
     $isTranslations = preg_match('/^translations-[a-z]{2,3}(-[a-z0-9]{2,8})?\.json$/', $filename) === 1;
-    if (!$isTranslations && !in_array($filename, ['events.json', 'users.json', 'login_attempts.json', 'attendance_log.jsonl', 'settings.json', 'sections.json', 'calendar.json', 'seen.json', 'logistics.json', 'remember.json', 'push.json', 'announcements.json'], true)) {
+    if (!$isTranslations && !in_array($filename, ['events.json', 'users.json', 'login_attempts.json', 'attendance_log.jsonl', 'settings.json', 'sections.json', 'calendar.json', 'seen.json', 'logistics.json', 'remember.json', 'push.json', 'announcements.json', 'mileage.json'], true)) {
         throw new InvalidArgumentException('Nom de fichier de données non autorisé.');
     }
 
@@ -933,12 +1053,15 @@ const ATTENDANCE_LOG_SOURCES = [
     'self' => 'Réponse du membre',
     'matrix' => 'Saisie manager',
     'event' => 'Gestion des dates',
-    'account' => 'Profil (identifiant, nom, titre, photo)',
+    'account' => 'Profil (identifiant, pseudo, nom, titre, photo)',
     'login' => 'Connexions',
+    'mileage' => 'Frais kilométriques',
 ];
 // Changes of login made by members ("Mon compte") are recorded in the same journal ("kind": "account").
 const ACCOUNT_LOG_ACTIONS = [
     'rename' => 'Identifiant modifié',
+    'nickname' => 'Pseudo modifié',
+    'delete' => 'Compte supprimé',
     'first_name' => 'Prénom modifié',
     'last_name' => 'Nom modifié',
     'title' => 'Titre modifié',
@@ -967,16 +1090,19 @@ const EVENT_LOG_FIELDS = [
     'time' => 'Heure de début',
     'end_time' => 'Heure de fin',
     'location' => 'Lieu',
+    'geo_place' => 'Lieu à géolocaliser',
+    'coordinates' => 'Position sur la carte',
     'url' => 'Lien',
     'sections' => 'Sections',
     'tutti' => 'Tutti',
-    'reserved' => 'Date réservée',
+    'reserved' => 'Date restreinte',
     'comment' => 'Commentaire',
     'admin_note' => 'Note admin',
     'roadmap' => 'Feuille de route',
     'roadmap_disabled' => 'Feuille de route non disponible',
+    'mileage' => 'Frais kilométriques',
 ];
-const EVENT_LOG_TEXT_FIELDS = ['comment', 'admin_note', 'roadmap'];
+const EVENT_LOG_TEXT_FIELDS = ['comment', 'admin_note', 'roadmap', 'coordinates'];
 
 // Comparable value of a date field, as shown in the journal.
 function app_event_log_value(array $event, string $field): string
@@ -992,6 +1118,7 @@ function app_event_log_value(array $event, string $field): string
             app_section_display_items(is_array($value) ? array_filter($value, 'is_string') : [])
         )),
         'end_time' => app_event_end_time($event),
+        'mileage' => app_in_english(MILEAGE_ELIGIBILITY[app_event_mileage($event)]),
         'roadmap' => hash('sha256', json_encode(app_event_roadmap($event), JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR)),
         default => is_string($value) ? trim($value) : '',
     };
@@ -1223,10 +1350,23 @@ function app_attendance_log_read(bool $withEventChanges = false): array
                 $entry['event_id'] = '';
                 $entries[] = $entry;
             } elseif (
+                $withEventChanges
+                && is_array($entry)
+                && app_is_mileage_log_entry($entry)
+                && is_string($entry['at'] ?? null)
+                && is_int($entry['year'] ?? null)
+                && is_string($entry['member_id'] ?? null)
+                && is_string($entry['by_id'] ?? null)
+                && isset(MILEAGE_LOG_ACTIONS[$entry['action'] ?? ''])
+            ) {
+                $entry['event_id'] = '';
+                $entries[] = $entry;
+            } elseif (
                 is_array($entry)
                 && !app_is_event_log_entry($entry)
                 && !app_is_account_log_entry($entry)
                 && !app_is_login_log_entry($entry)
+                && !app_is_mileage_log_entry($entry)
                 && is_string($entry['at'] ?? null)
                 && is_string($entry['event_id'] ?? null)
                 && is_string($entry['member_id'] ?? null)
@@ -1382,7 +1522,7 @@ function app_render_attendance_log_table(array $entries, bool $withEvent, array 
                 ?>
                 <tr>
                   <td class="log-time"><?= app_escape(app_format_log_time($entry['at'])) ?></td>
-                  <?php if ($withEvent && (app_is_account_log_entry($entry) || app_is_login_log_entry($entry))): ?>
+                  <?php if ($withEvent && (app_is_account_log_entry($entry) || app_is_login_log_entry($entry) || app_is_mileage_log_entry($entry))): ?>
                   <td><span class="log-sub">—</span></td>
                   <?php elseif ($withEvent): ?>
                   <td>
@@ -1398,6 +1538,12 @@ function app_render_attendance_log_table(array $entries, bool $withEvent, array 
                   <td><?= app_escape((string) ($entry['member'] ?? '')) ?></td>
                   <td class="log-change log-event-change">
                     <span class="log-action log-action-<?= app_escape($entry['action']) ?>"><?= app_escape(app_label(LOGIN_LOG_ACTIONS[$entry['action']])) ?></span>
+                  </td>
+                  <?php elseif (app_is_mileage_log_entry($entry)): ?>
+                  <td><?= ($entry['member'] ?? '') !== '' ? app_escape((string) $entry['member']) : '<span class="log-sub">—</span>' ?></td>
+                  <td class="log-change log-event-change">
+                    <span class="log-action log-action-update"><?= app_escape(app_label(MILEAGE_LOG_ACTIONS[$entry['action']])) ?></span>
+                    <span class="log-sub"><?= $entry['year'] ?></span>
                   </td>
                   <?php elseif (app_is_account_log_entry($entry)): ?>
                   <td><?= app_escape((string) ($entry['member'] ?? '')) ?></td>
@@ -1757,8 +1903,19 @@ function app_require_roles(array $roles): array
     return $user;
 }
 
-function app_header(string $title, ?array $user = null): void
+// $mobile: header of the page on phones. 'title': short name shown instead of the site; 'back': [url,
+// label] of a page opened from another one (the navigation at the bottom then leaves); 'actions':
+// HTML of its buttons; 'class': class of <body>.
+function app_header(string $title, ?array $user = null, array $mobile = []): void
 {
+    if ($user !== null && !isset($mobile['back'])) {
+        app_mobile_nav_user($user);
+    }
+    $bodyClasses = implode(' ', array_filter([
+        $mobile['class'] ?? '',
+        isset($mobile['back']) ? 'm-has-back' : (isset($mobile['title']) ? 'm-has-title' : ''),
+        $user !== null && !isset($mobile['back']) ? 'm-has-nav' : '',
+    ]));
     header('X-Content-Type-Options: nosniff');
     if (!APP_LOCAL_EMBED) {
         header('X-Frame-Options: DENY');
@@ -1789,12 +1946,15 @@ function app_header(string $title, ?array $user = null): void
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="<?= app_escape(app_site_nickname()) ?>">
-    <meta name="theme-color" content="#f5f1e8">
+    <?php // Status bar of phones: the colour at the top of the black header, or the page without it. ?>
+    <meta name="theme-color" content="<?= app_current_user() !== null ? '#4a4e52' : '#f5f1e8' ?>">
     <title><?= app_escape($pageTitle) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= app_escape(app_asset_url('styles.css')) ?>">
+    <?php // Phones only, never in print: see lib/mobile.php. ?>
+    <link rel="stylesheet" media="screen and (max-width: 760px)" href="<?= app_escape(app_asset_url('mobile.css')) ?>">
     <?php if (($statusColorsCss = app_status_colors_css()) !== ''): ?>
     <style><?= $statusColorsCss ?></style>
     <?php endif; ?>
@@ -1804,11 +1964,11 @@ function app_header(string $title, ?array $user = null): void
     <?php endif; ?>
     <script src="<?= app_escape(app_asset_url('menu.js')) ?>" defer></script>
   </head>
-  <body>
+  <body<?= $bodyClasses !== '' ? ' class="' . app_escape($bodyClasses) . '"' : '' ?>>
     <?php if ($impersonator !== null): ?>
     <div class="impersonation-banner" role="status">
       <p>
-        <?= __('admin_agit_tant_member_role_phrase', ['admin' => '<strong>' . app_escape((string) $impersonator['username']) . '</strong>', 'member' => '<strong>' . app_escape((string) $user['username']) . '</strong>', 'role' => app_escape(__(app_roles()[$user['role']] ?? ''))]) ?>
+        <?= __('admin_agit_tant_member_role_phrase', ['admin' => '<strong>' . app_escape(app_user_display_name($impersonator)) . '</strong>', 'member' => '<strong>' . app_escape(app_user_display_name($user)) . '</strong>', 'role' => app_escape(__(app_roles()[$user['role']] ?? ''))]) ?>
         <?= app_escape(__('reponses_saisies_sont_enregistrees_nom_name', ['name' => $user['username'] . '-i-' . $impersonator['username']])) ?>
       </p>
       <form method="post" action="impersonate-action.php">
@@ -1830,12 +1990,12 @@ function app_header(string $title, ?array $user = null): void
       <?php if (app_current_user() !== null): ?>
       <?php if ($user !== null): ?>
       <?php // Large screens: the connected account sits in a band above the menu, aligned right. ?>
-      <div class="session-bar"><a href="account.php" title="<?= app_escape(__('mon_compte')) ?>"><?= app_escape((string) $user['username']) ?></a> · <?= app_escape(app_user_role_label($user)) ?></div>
+      <div class="session-bar"><a href="account.php" title="<?= app_escape(__('mon_compte')) ?>"><?= app_escape(app_user_display_name($user)) ?></a> · <?= app_escape(app_user_role_label($user)) ?></div>
       <?php endif; ?>
       <div class="app-brand">
         <a class="brand" href="index.php" aria-label="<?= app_escape($siteTitle) ?>">
           <?php if ($identity['logo'] !== null): ?>
-          <img class="brand-logo" src="<?= app_escape(app_site_logo_url('logo')) ?>" alt="">
+          <img class="brand-logo" src="<?= app_escape(app_site_logo_url('logo') . '&on=black') ?>" alt="">
           <?php else: ?>
           <span class="brand-mark" aria-hidden="true">♫</span>
           <?php endif; ?>
@@ -1846,6 +2006,14 @@ function app_header(string $title, ?array $user = null): void
             <?php endif; ?>
           </span>
         </a>
+        <?php if (isset($mobile['back'])): ?>
+        <a class="m-only m-back" href="<?= app_escape($mobile['back'][0]) ?>"><?= app_mobile_icon('back') ?><?= app_escape($mobile['back'][1]) ?></a>
+        <?php elseif (isset($mobile['title'])): ?>
+        <span class="m-only m-title"><?= app_escape($mobile['title']) ?><span class="heading-dot">.</span></span>
+        <?php endif; ?>
+        <?php if (($mobile['actions'] ?? '') !== ''): ?>
+        <div class="m-only m-header-actions"><?= $mobile['actions'] ?></div>
+        <?php endif; ?>
         <?php if ($user !== null): ?>
         <?php
         // Bell: new dates of the member's sections and changes of dates they have opened (the
@@ -1892,25 +2060,30 @@ function app_header(string $title, ?array $user = null): void
           </button>
           <?php // Large screens: icons only, the text of each entry being its alternative text and tooltip; phones: icon and text. ?>
           <nav class="account-menu-links" id="account-navigation" aria-label="<?= app_escape(__('menu_compte')) ?>">
-            <span class="account-menu-user"><?= app_escape((string) $user['username']) ?> · <?= app_escape(app_user_role_label($user)) ?></span>
+            <span class="m-only m-menu-title"><?= app_escape(__('mobile_menu')) ?><span class="heading-dot">.</span></span>
+            <?php // Names of the groups of the menu on phones, where mobile.css orders the entries. ?>
+            <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?><span class="m-only m-menu-group is-manage"><?= app_escape(__('gerer')) ?></span><?php endif; ?>
+            <span class="m-only m-menu-group is-browse"><?= app_escape(__('mobile_consulter')) ?></span>
+            <span class="m-only m-menu-group is-application"><?= app_escape(__('mobile_application')) ?></span>
+            <span class="account-menu-user"><?= app_escape(app_user_display_name($user)) ?> · <?= app_escape(app_user_role_label($user)) ?></span>
             <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?>
-            <?= app_menu_link('manage-events.php', 'calendar-pen', __('gerer_dates')) ?>
-            <?= app_menu_link(app_matrix_tab_url(), 'grid-check', __('tableau_presence')) ?>
+            <?= app_menu_link('manage-events.php', 'calendar-pen', __('gerer_dates'), 'is-manage') ?>
+            <?= app_menu_link(app_matrix_tab_url(), 'grid-check', __('tableau_presence'), 'is-manage') ?>
             <?php endif; ?>
-            <?= app_menu_link('reporting.php', 'planning', __('vues')) ?>
-            <?= app_menu_link('trombinoscope.php', 'users', __('trombinoscope')) ?>
+            <?= app_menu_link('reporting.php', 'planning', __('vues'), 'is-browse') ?>
+            <?= app_menu_link('trombinoscope.php', 'users', __('trombinoscope'), 'is-browse') ?>
             <?php if (app_can_publish_announcements($user)): ?>
-            <?= app_menu_link('announcements.php', 'megaphone', __('annonces')) ?>
+            <?= app_menu_link('announcements.php', 'megaphone', __('annonces'), 'is-manage') ?>
             <?php endif; ?>
             <?php if (app_can_manage_logistics($user)): ?>
-            <?= app_menu_link('logistics.php', 'receipt-euro', __('logistique')) ?>
+            <?= app_menu_link('logistics.php', 'receipt-euro', __('logistique'), 'is-manage') ?>
             <?php endif; ?>
             <span class="menu-separator" aria-hidden="true"></span>
-            <?= app_menu_link('updates.php#installer', 'phone-install', __('installer_lapplication'), 'install-menu-link', ' data-install-link') ?>
+            <?= app_menu_link('updates.php#installer', 'phone-install', __('installer_lapplication'), 'install-menu-link is-application', ' data-install-link') ?>
             <?php if (in_array($user['role'], EVENT_MANAGER_ROLES, true)): ?>
-            <?= app_menu_link('settings.php', 'gear', __('configuration')) ?>
+            <?= app_menu_link('settings.php', 'gear', __('configuration'), 'is-application') ?>
             <?php endif; ?>
-            <?= app_menu_link('account.php', 'user', __('mon_compte')) ?>
+            <?= app_menu_link('account.php', 'user', __('mon_compte'), 'is-account') ?>
             <form method="post" action="logout.php">
               <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
               <button class="text-button menu-icon-link menu-logout" type="submit" data-label="<?= app_escape(__('deconnecter')) ?>"><?= app_menu_icon('logout') ?><span class="menu-label"><?= app_escape(__('deconnecter')) ?></span></button>
@@ -1939,6 +2112,10 @@ const MENU_ICONS = [
     'gear' => '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
     'user' => '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.8 19a6 6 0 0 1 10.4 0"/>',
     'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+    // Pin: the place of a date (list of the Logistique page).
+    'pin' => '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    // Tool: the logistics follow-up of a date (list of the Logistique page).
+    'wrench' => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z"/>',
 ];
 
 function app_menu_icon(string $name): string
@@ -1979,6 +2156,7 @@ const SETTINGS_GROUPS = [
     ]],
     'suivi' => ['Suivi et sécurité', 'Ce qui a été fait, par qui et quand, et les opérations définitives.', [
         ['attendance-log.php', 'Journal d’audit', ACCOUNT_MANAGER_ROLES],
+        ['data-cleanse.php', 'Nettoyage des données', LOGISTICS_ROLES],
         ['delete-events.php', 'Suppression des dates', ['admin']],
         ['maintenance-settings.php', 'Fermeture temporaire', ['admin']],
     ]],
@@ -2056,6 +2234,7 @@ function app_footer(): void
       <?php endif; ?>
       <?= app_escape(__('deizi_logiciel_libre_sous')) ?> <a href="<?= app_escape(DEIZI_LICENSE_URL) ?>" target="_blank" rel="noopener license"><?= app_escape(__('licence_agpl')) ?></a> · <a href="<?= app_escape(app_source_url()) ?>" target="_blank" rel="noopener"><?= app_escape(__('code_source')) ?></a>
     </footer>
+    <?php if (($navUser = app_mobile_nav_user()) !== null) { app_mobile_nav($navUser); } ?>
   </body>
 </html>
 <?php
@@ -2073,3 +2252,5 @@ require __DIR__ . '/push.php';
 require __DIR__ . '/announcements.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/logistics.php';
+require __DIR__ . '/mileage.php';
+require __DIR__ . '/mobile.php';

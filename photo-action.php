@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Changes or removes a profile photo: an artist their own (Mon compte), a manager theirs and those
+// Changes or removes a profile photo: members their own (Mon compte), a manager also those
 // of their scope, an administrator any photo (Mon compte, or the account's page). Traced in the
 // audit journal.
 require __DIR__ . '/lib/bootstrap.php';

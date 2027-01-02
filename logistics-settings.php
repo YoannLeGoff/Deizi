@@ -4,46 +4,14 @@ declare(strict_types=1);
 // "Paramètres des devis" (Logistique): logo, address and footer printed on the generated quotes,
 // default remarks and due date, colours and numbering (data/settings.json, key "quote_issuer"),
 // in the "Mise en page" tab; statuses of the quotes to organizers and their workflow in the
-// "Flux de travail" tab (?onglet=flux, key "quote_statuses"); formulas of the dates in the
-// "Formules" tab (?onglet=formules, key "logistics_formulas").
+// "Flux de travail" tab (?onglet=flux, key "quote_statuses").
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_roles(LOGISTICS_ROLES);
 
 $flowUrl = 'logistics-settings.php?onglet=flux';
-$formulasUrl = 'logistics-settings.php?onglet=formules';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_formulas') {
-    app_verify_csrf();
-    // Rows in the order of their position; empty new rows are ignored, ticked rows deleted.
-    $rows = [];
-    foreach (is_array($_POST['formulas'] ?? null) ? array_values($_POST['formulas']) : [] as $index => $row) {
-        if (!is_array($row) || ($row['delete'] ?? '') === '1') {
-            continue;
-        }
-        $key = is_string($row['key'] ?? null) && preg_match('/^[a-z0-9_-]{1,40}$/', $row['key']) === 1 ? $row['key'] : '';
-        $label = app_clean_line($row['label'] ?? '', 60);
-        if ($label === '') {
-            if ($key !== '') {
-                app_flash(__('chaque_formule_libelle_cochez_supprimer_retirer'), 'error');
-                app_redirect($formulasUrl);
-            }
-            continue;
-        }
-        $position = is_string($row['position'] ?? null) && is_numeric($row['position']) ? (float) $row['position'] : 999.0;
-        $rows[] = [$position, $index, ['key' => $key !== '' ? $key : 'formula-' . bin2hex(random_bytes(4)), 'label' => $label]];
-    }
-    usort($rows, static fn (array $first, array $second): int => [$first[0], $first[1]] <=> [$second[0], $second[1]]);
-    $list = array_column($rows, 2);
-    $labels = array_map(static fn (string $label): string => function_exists('mb_strtolower') ? mb_strtolower($label) : strtolower($label), array_column($list, 'label'));
-    if (count($labels) !== count(array_unique($labels)) || app_logistics_parse_formulas($list) === null) {
-        app_flash(__('deux_formules_peuvent_avoir_meme_libelle', ['n' => LOGISTICS_FORMULA_MAX]), 'error');
-        app_redirect($formulasUrl);
-    }
-    update_json_file(app_data_path('settings.json'), static function (array $settings) use ($list): array {
-        $settings['logistics_formulas'] = $list;
-        return $settings;
-    });
-    app_flash(__('formules_ont_ete_enregistrees_phrase'));
-    app_redirect($formulasUrl);
+// The formulas, formerly in a tab of this page, are managed in Configuration › Feuille de route.
+if (($_GET['onglet'] ?? '') === 'formules') {
+    app_redirect('roadmap-settings.php?onglet=formules');
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['save_statuses', 'reset_statuses'], true)) {
     app_verify_csrf();
@@ -155,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $issuer = app_quote_issuer();
 $year = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y');
-$tab = in_array($_GET['onglet'] ?? '', ['flux', 'formules'], true) ? $_GET['onglet'] : 'mise-en-page';
+$tab = ($_GET['onglet'] ?? '') === 'flux' ? 'flux' : 'mise-en-page';
 
 app_header('Paramètres des devis', $user);
 ?>
@@ -174,60 +142,9 @@ app_header('Paramètres des devis', $user);
         <nav class="detail-tabs" aria-label="<?= app_escape(__('parametres_devis')) ?>">
           <a class="detail-tab" href="logistics-settings.php"<?= $tab === 'mise-en-page' ? ' aria-current="page"' : '' ?>><?= app_escape(__('mise_page')) ?></a>
           <a class="detail-tab" href="<?= app_escape($flowUrl) ?>"<?= $tab === 'flux' ? ' aria-current="page"' : '' ?>><?= app_escape(__('flux_travail')) ?></a>
-          <a class="detail-tab" href="<?= app_escape($formulasUrl) ?>"<?= $tab === 'formules' ? ' aria-current="page"' : '' ?>><?= app_escape(__('formules')) ?> <span class="count-badge"><?= count(app_logistics_formulas()) ?></span></a>
         </nav>
 
-        <?php if ($tab === 'formules'): ?>
-        <?php
-            // Number of dates of each formula.
-            $formulaUsage = [];
-            $logisticsData = app_logistics_read();
-            foreach (array_keys($logisticsData) as $eventId) {
-                $formula = app_event_logistics($logisticsData, (string) $eventId)['formula'];
-                if ($formula !== null) {
-                    $formulaUsage[$formula] = ($formulaUsage[$formula] ?? 0) + 1;
-                }
-            }
-            $formulaRows = [];
-            foreach (app_logistics_formulas() as $key => $label) {
-                $formulaRows[] = ['key' => $key, 'label' => $label];
-            }
-        ?>
-        <section class="management-panel detail-panel has-tabs" aria-labelledby="formulas-title">
-          <h2 class="detail-heading" id="formulas-title"><?= app_escape(__('formules')) ?></h2>
-          <p class="muted-copy"><?= app_escape(__('formule_decrit_ce_groupe_propose_date')) ?></p>
-          <form method="post" action="logistics-settings.php">
-            <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
-            <div class="log-scroll">
-              <table class="log-table logistics-statuses-table">
-                <thead>
-                  <tr>
-                    <th scope="col"><?= app_escape(__('position')) ?></th>
-                    <th scope="col"><?= app_escape(__('formule')) ?></th>
-                    <th scope="col"><?= app_escape(__('dates')) ?></th>
-                    <th scope="col"><?= app_escape(__('supprimer')) ?></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <?php foreach ([...$formulaRows, ...array_fill(0, 3, null)] as $index => $row): ?>
-                  <tr<?= $row === null ? ' class="is-new-row"' : '' ?>>
-                    <td>
-                      <input type="hidden" name="formulas[<?= $index ?>][key]" value="<?= app_escape($row['key'] ?? '') ?>">
-                      <input class="logistics-position" name="formulas[<?= $index ?>][position]" type="number" step="1" min="1" max="999" aria-label="<?= app_escape(__('position')) ?>" value="<?= $row !== null ? ($index + 1) * 10 : '' ?>" placeholder="<?= $row === null ? 'Pos.' : '' ?>">
-                    </td>
-                    <td><input name="formulas[<?= $index ?>][label]" maxlength="60" aria-label="<?= app_escape(__('formule')) ?>" value="<?= app_escape($row['label'] ?? '') ?>"<?= $row === null ? ' placeholder="Nouvelle formule"' : '' ?>></td>
-                    <td><?= $row !== null ? ($formulaUsage[$row['key']] ?? 0) : '' ?></td>
-                    <td><?php if ($row !== null): ?><label class="active-toggle"><input type="checkbox" name="formulas[<?= $index ?>][delete]" value="1"> <span class="sr-only"><?= app_escape(__('supprimer')) ?></span></label><?php endif; ?></td>
-                  </tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-            </div>
-            <p class="field-help"><?= app_escape(__('positions_10_10_position_intermediaire_25_insere_formule')) ?></p>
-            <div class="form-actions"><button class="primary-button" type="submit" name="action" value="save_formulas"><?= app_escape(__('enregistrer_formules')) ?></button></div>
-          </form>
-        </section>
-        <?php elseif ($tab === 'flux'): ?>
+        <?php if ($tab === 'flux'): ?>
         <?php
             // Statuses as edited (or as installed), with the number of quotes to organizers of each.
             $statusRows = [];

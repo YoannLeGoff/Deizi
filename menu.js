@@ -9,17 +9,31 @@ const deiziTexts = (() => {
 })();
 window.t = (text, values = {}) => (deiziTexts[text] || text).replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match));
 
+// On a phone, the tabs scroll sideways: the open one is brought into view.
+for (const tab of document.querySelectorAll('.detail-tabs [aria-current="page"]')) {
+  const tabs = tab.closest(".detail-tabs");
+  const box = tabs.getBoundingClientRect();
+  const current = tab.getBoundingClientRect();
+  if (current.left < box.left || current.right > box.right) {
+    tabs.scrollLeft += current.left - box.left - (box.width - current.width) / 2;
+  }
+}
+
 const accountMenu = document.querySelector(".account-menu");
 
 if (accountMenu) {
   const toggle = accountMenu.querySelector(".account-menu-toggle");
   const navigation = accountMenu.querySelector(".account-menu-links");
   const mobileQuery = window.matchMedia("(max-width: 760px)");
+  // "Menu" of the navigation at the bottom of phones.
+  const opener = document.querySelector("[data-menu-open]");
 
   function closeMenu() {
     accountMenu.classList.remove("menu-open");
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("aria-label", t("ouvrir_menu"));
+    opener?.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("m-menu-open");
   }
 
   function updateMenuMode() {
@@ -31,6 +45,14 @@ if (accountMenu) {
     const isOpen = accountMenu.classList.toggle("menu-open");
     toggle.setAttribute("aria-expanded", String(isOpen));
     toggle.setAttribute("aria-label", isOpen ? t("fermer_menu") : t("ouvrir_menu"));
+    opener?.setAttribute("aria-expanded", String(isOpen));
+    document.body.classList.toggle("m-menu-open", isOpen && mobileQuery.matches);
+  });
+
+  opener?.addEventListener("click", (event) => {
+    // The click must not reach the document, which closes the menu.
+    event.stopPropagation();
+    toggle.click();
   });
 
   navigation.addEventListener("click", (event) => {
@@ -44,7 +66,7 @@ if (accountMenu) {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && accountMenu.classList.contains("menu-open")) {
       closeMenu();
-      toggle.focus();
+      (mobileQuery.matches && opener ? opener : toggle).focus();
     }
   });
 
@@ -190,6 +212,39 @@ if (printTitle) {
 document.querySelectorAll("[data-print]").forEach((button) => {
   button.addEventListener("click", () => window.print());
 });
+// "PDF" of a date on phones: its link opens the roadmap tab, which then prints itself.
+if (window.location.hash === "#imprimer" && document.querySelector("[data-print]")) {
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  window.addEventListener("load", () => window.print());
+}
+
+// Phones: blocks opened by a button (contacts, change of answer), answer of a date in the agenda,
+// and long comments.
+document.querySelectorAll("[data-m-toggle]").forEach((button) => {
+  const panel = document.getElementById(button.dataset.mToggle);
+  button.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+});
+document.querySelectorAll("[data-m-answer]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const isOpen = button.closest(".event-card").classList.toggle("m-answering");
+    button.setAttribute("aria-expanded", String(isOpen));
+  });
+});
+document.querySelectorAll("[data-m-unfold]").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.getElementById(button.dataset.mUnfold).classList.remove("is-folded");
+    button.remove();
+  });
+});
+// Announcement form on phones: the text right under the title, out of the folded options.
+if (window.matchMedia("(max-width: 760px)").matches) {
+  const text = document.getElementById("announcement-body");
+  const title = document.getElementById("announcement-title");
+  if (text && title) title.after(document.querySelector('label[for="announcement-body"]'), text);
+}
 
 // Detailed poll table: printed alone, in portrait (see "is-printing-poll-detail" in styles.css).
 document.querySelectorAll("[data-print-poll-detail]").forEach((button) => {
@@ -296,32 +351,54 @@ document.querySelectorAll("[data-status-colors] [data-status-row]").forEach((row
   }
 });
 
-// Detailed poll table: filter the rows on the login, first name or last name, ignoring case and accents.
-document.querySelectorAll("[data-poll-filter]").forEach((filter) => {
-  const table = filter.parentElement.querySelector("[data-poll-filter-table]");
+// Quick filter, as the text is typed and ignoring case and accents: detailed poll table (login,
+// first name, last name), dates of the home page, the full agenda and the date management (title, place). It applies to the elements of
+// the list that carry "data-search"; every word typed must be found.
+document.querySelectorAll("[data-quick-filter]").forEach((filter) => {
+  const list = filter.parentElement.querySelector("[data-quick-filter-list]");
   const input = filter.querySelector('input[type="search"]');
-  const count = filter.querySelector("[data-poll-filter-count]");
-  if (!table || !input || !count) return;
-  const fold = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const rows = [...table.querySelectorAll("tbody tr[data-search]")];
-  const empty = table.querySelector("[data-poll-filter-empty]");
-  rows.forEach((row) => {
-    row.dataset.search = fold(row.dataset.search);
+  const count = filter.querySelector("[data-quick-filter-count]");
+  if (!list || !input || !count) return;
+  const fold = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const items = [...list.querySelectorAll("[data-search]")];
+  const empty = list.querySelector("[data-quick-filter-empty]");
+  const isDates = filter.dataset.quickFilter === "dates";
+  items.forEach((item) => {
+    item.dataset.search = fold(item.dataset.search);
   });
 
   function applyFilter() {
     const terms = fold(input.value).split(/\s+/).filter(Boolean);
     let shown = 0;
-    rows.forEach((row) => {
-      row.hidden = !terms.every((term) => row.dataset.search.includes(term));
-      if (!row.hidden) shown += 1;
+    items.forEach((item) => {
+      item.hidden = !terms.every((term) => item.dataset.search.includes(term));
+      if (!item.hidden) shown += 1;
+    });
+    // Phones: a month without any date left is hidden too.
+    list.querySelectorAll(".m-month").forEach((month) => {
+      let item = month.nextElementSibling;
+      while (item?.matches("[data-search][hidden]")) item = item.nextElementSibling;
+      month.hidden = !item?.matches("[data-search]");
     });
     if (empty) empty.hidden = shown > 0;
-    count.textContent = terms.length > 0 ? t(shown > 1 ? "js_n_sur_total_affiches" : "js_n_sur_total_affiche", { n: shown, total: rows.length }) : "";
+    const text = isDates ? (shown > 1 ? "js_n_dates_sur_total" : "js_n_date_sur_total") : (shown > 1 ? "js_n_sur_total_affiches" : "js_n_sur_total_affiche");
+    count.textContent = terms.length > 0 ? t(text, { n: shown, total: items.length }) : "";
   }
 
   input.addEventListener("input", applyFilter);
   filter.hidden = false;
+  // Answering a date reloads the page: the filter typed is found again, that time only.
+  if (isDates) {
+    const key = "deizi-dates-filter";
+    try {
+      input.value = sessionStorage.getItem(key) ?? "";
+      sessionStorage.removeItem(key);
+      list.addEventListener("submit", () => sessionStorage.setItem(key, input.value));
+    } catch {
+      // Storage refused by the browser: the filter starts empty.
+    }
+    if (input.value !== "") applyFilter();
+  }
 });
 
 // Date form: the roadmap fields are folded while "Feuille de route non disponible" is checked;
@@ -344,6 +421,20 @@ document.querySelectorAll("[data-roadmap-details]").forEach((details) => {
 
 // Advanced views: the filter applies as soon as a box is checked or unchecked ("Appliquer" stays
 // only as a fallback without JavaScript).
+// "Select all" box: ticks or unticks every box of the same name in its form (data-check-all="name"),
+// and follows them when they are changed one by one. Its own change happens before the form's
+// automatic sending, so the form is sent once, with every box set.
+document.querySelectorAll("[data-check-all]").forEach((all) => {
+  const form = all.closest("form");
+  const boxes = () => [...form.querySelectorAll(`input[type="checkbox"][name="${all.dataset.checkAll}"]`)];
+  all.addEventListener("change", () => boxes().forEach((box) => { box.checked = all.checked; }));
+  form.addEventListener("change", (event) => {
+    if (event.target !== all && event.target.name === all.dataset.checkAll) {
+      all.checked = boxes().every((box) => box.checked);
+    }
+  });
+});
+
 document.querySelectorAll("[data-autosubmit]").forEach((form) => {
   form.querySelectorAll("[data-autosubmit-button]").forEach((button) => {
     button.hidden = true;
@@ -366,8 +457,10 @@ document.querySelectorAll("[data-quote-groups]").forEach((container) => {
   const money = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const format = (cents) => `${money.format(cents / 100).replace(/\s/g, " ")} €`;
   const parseAmount = (value) => {
-    const match = value.replace(/[\s  €]/g, "").match(/^(\d{1,8})(?:[.,](\d{1,2}))?$/);
-    return match ? Number(match[1]) * 100 + Number((match[2] || "0").padEnd(2, "0")) : null;
+    const match = value.replace(/[\s  €]/g, "").replace("−", "-").match(/^(-?)(\d{1,8})(?:[.,](\d{1,2}))?$/);
+    if (!match) return null;
+    const cents = Number(match[2]) * 100 + Number((match[3] || "0").padEnd(2, "0"));
+    return match[1] === "-" ? -cents : cents;
   };
   const groups = () => [...container.querySelectorAll("[data-quote-group]")];
 

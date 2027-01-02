@@ -31,16 +31,27 @@ $sectionLabels = app_section_labels();
 $eventSections = app_section_leaves();
 $userSections = app_user_sections($user);
 // The home page starts on the member's "Vue par défaut" (a branch or "Toutes"), whatever their
-// sections; the full agenda ("Tous les événements") and the iCal feed start on all sections.
+// sections, or for managers and section responsables on "Mon périmètre" (the dates of the
+// sub-sections they manage or lead); the full agenda ("Tous les événements") and the iCal feed
+// start on all sections.
 $userDefaultView = app_user_default_view($user);
-$defaultSection = $isCalendarRequest || $showAllEvents ? 'Toutes' : $userDefaultView;
+$scopeLeaves = app_user_agenda_scope($user);
+$defaultSection = $isCalendarRequest || $showAllEvents ? 'Toutes' : ($scopeLeaves !== [] ? AGENDA_SCOPE_FILTER : $userDefaultView);
 $availableSections = $user['role'] === 'musician'
     ? array_values(array_unique([...($userDefaultView !== 'Toutes' ? [$userDefaultView] : []), ...$userSections]))
     : array_keys($sectionLabels);
 $requestedSection = $_GET['section'] ?? $defaultSection;
-$activeSection = is_string($requestedSection) && ($requestedSection === 'Toutes' || in_array($requestedSection, $availableSections, true))
+$activeSection = is_string($requestedSection) && ($requestedSection === 'Toutes' || in_array($requestedSection, $availableSections, true) || ($requestedSection === AGENDA_SCOPE_FILTER && $scopeLeaves !== []))
     ? $requestedSection
     : $defaultSection;
+// Whether a date belongs to the active section filter ($activeSection may still fall back below).
+$matchesSection = static function (array $event) use (&$activeSection, $scopeLeaves): bool {
+    return match ($activeSection) {
+        'Toutes' => true,
+        AGENDA_SCOPE_FILTER => array_intersect($event['sections'], $scopeLeaves) !== [],
+        default => array_intersect($event['sections'], app_expand_sections([$activeSection])) !== [],
+    };
+};
 $timezone = new DateTimeZone('Europe/Paris');
 $today = new DateTimeImmutable('today', $timezone);
 $restrictSections = $user['role'] === 'musician';
@@ -108,12 +119,29 @@ foreach ($events as $event) {
 
 usort($allEvents, 'app_compare_events');
 usort($upcomingEvents, 'app_compare_events');
+// "N'afficher que les dates à venir" (Filtres), ticked by default on both pages; "passees=1" in the
+// URL when unticked. A date counts as upcoming until its last day.
+$showPast = ($_GET['passees'] ?? '') === '1';
 $listedEvents = $showAllEvents
     ? $allEvents
     : array_values(array_filter(
-        $upcomingEvents,
+        $allEvents,
         static fn (array $event): bool => !in_array($event['status'], HOME_HIDDEN_STATUSES, true)
     ));
+if (!$showPast) {
+    $listedEvents = array_values(array_filter(
+        $listedEvents,
+        static fn (array $event): bool => ($event['end_date_object'] ?? $event['date_object']) >= $today
+    ));
+}
+// "Mon périmètre" chosen by default but without any date listed: back to the "Vue par défaut",
+// rather than an empty agenda.
+if ($defaultSection === AGENDA_SCOPE_FILTER && $activeSection === AGENDA_SCOPE_FILTER && !isset($_GET['section'])
+    && array_filter($listedEvents, $matchesSection) === []) {
+    $defaultSection = $userDefaultView;
+    $activeSection = $userDefaultView;
+}
+$eventsBeforeYears = $listedEvents;
 // Full agenda: filter on the years of the dates (year of their first day). By default, the current
 // year and the following ones; "annees" in the URL holds the chosen years ("" when none is chosen).
 $availableYears = [];
@@ -139,20 +167,23 @@ if ($showAllEvents) {
 // Filter on the user's own answer: Présent, Je ne sais pas, Absent, or no answer yet.
 $canFilterPresence = $userSections !== [];
 $presenceRequest = $_GET['presence'] ?? '';
-$presenceFilter = $canFilterPresence && is_string($presenceRequest) && isset(ATTENDANCE_FILTERS[$presenceRequest]) ? $presenceRequest : null;
+$presenceFilter = $canFilterPresence && is_string($presenceRequest) && (isset(ATTENDANCE_FILTERS[$presenceRequest]) || $presenceRequest === ATTENDANCE_TO_ANSWER) ? $presenceRequest : null;
 $userResponse = static fn (array $event): string => app_attendance_response($event['attendance'] ?? null, (string) $user['id']);
+$isToAnswer = static fn (array $event): bool => !app_event_attendance_locked($event)
+    && $userResponse($event) === ATTENDANCE_NO_RESPONSE
+    && array_intersect($event['sections'], $restrictedSections) !== [];
 $visibleEvents = array_values(array_filter(
     $listedEvents,
-    static fn (array $event): bool => ($activeSection === 'Toutes'
-        || array_intersect($event['sections'], app_expand_sections([$activeSection])) !== [])
-        && ($presenceFilter === null || $userResponse($event) === $presenceFilter)
+    static fn (array $event): bool => $matchesSection($event)
+        && ($presenceFilter === null || ($presenceFilter === ATTENDANCE_TO_ANSWER ? $isToAnswer($event) : $userResponse($event) === $presenceFilter))
 ));
 
 // $presence: false keeps the current answer filter, null removes it, a response sets it.
 // $years: null keeps the current years of the full agenda, an array sets them.
+// The past dates choice ("passees") is kept.
 function sectionUrl(string $section, string|false|null $presence = false, ?array $years = null): string
 {
-    global $showAllEvents, $presenceFilter, $selectedYears, $defaultYears;
+    global $showAllEvents, $presenceFilter, $selectedYears, $defaultYears, $showPast;
 
     $query = 'section=' . rawurlencode($section);
     $presence = $presence === false ? $presenceFilter : $presence;
@@ -163,6 +194,9 @@ function sectionUrl(string $section, string|false|null $presence = false, ?array
     sort($years);
     if ($showAllEvents && $years !== $defaultYears) {
         $query .= '&annees=' . implode(',', $years);
+    }
+    if ($showPast) {
+        $query .= '&passees=1';
     }
 
     return ($showAllEvents ? 'agenda.php' : 'index.php') . '?' . $query . '#agenda';
@@ -208,8 +242,7 @@ function eventTimeOn(DateTimeImmutable $date, mixed $time): ?DateTimeImmutable
 if ($isCalendarRequest) {
     $calendarEvents = array_values(array_filter(
         $upcomingEvents,
-        static fn (array $event): bool => $activeSection === 'Toutes'
-            || array_intersect($event['sections'], app_expand_sections([$activeSection])) !== []
+        $matchesSection
     ));
     $calendarLines = [
         'BEGIN:VCALENDAR',
@@ -379,7 +412,7 @@ $showAllAnnouncements = $featuredAnnouncement === null && $foldedAnnouncements !
 $announcementAuthors = [];
 foreach ($homeAnnouncements !== [] ? read_json_file(app_data_path('users.json')) : [] as $account) {
     if (is_array($account) && is_string($account['id'] ?? null)) {
-        $announcementAuthors[$account['id']] = (string) ($account['username'] ?? '');
+        $announcementAuthors[$account['id']] = app_user_display_name($account);
     }
 }
 
@@ -394,12 +427,12 @@ if ($showAttendanceSummary) {
         if (app_is_active_user($account)) {
             $members[] = [
                 'id' => $account['id'],
-                'username' => $account['username'],
+                'name' => app_user_display_name($account),
                 'sections' => app_expand_sections(app_user_sections($account)),
             ];
         }
     }
-    usort($members, static fn (array $first, array $second): int => strcasecmp($first['username'], $second['username']));
+    usort($members, 'app_compare_display_names');
 }
 ?>
 <?php
@@ -437,10 +470,41 @@ function announcementCard(array $announcement, array $user, array $authors, bool
 <?php
 }
 ?>
-<?php app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous'), $user); ?>
+<?php
+// Phones: the date of the day that concerns the member, above the list (unless they are absent).
+$todayEvent = null;
+foreach ($showAllEvents ? [] : $allEvents as $event) {
+    if ($event['date_object'] <= $today && ($event['end_date_object'] ?? $event['date_object']) >= $today
+        && is_string($event['id'] ?? null) && $event['id'] !== ''
+        && $event['status'] !== 'lead' && !app_event_attendance_locked($event)
+        && array_intersect($event['sections'], $restrictedSections) !== [] && $userResponse($event) !== 'absent') {
+        $todayEvent = $event;
+        break;
+    }
+}
+$toAnswerCount = count(array_filter($listedEvents, static fn (array $event): bool => $matchesSection($event) && $isToAnswer($event)));
+app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous'), $user, [
+    'class' => 'm-agenda',
+    'title' => $showAllEvents ? __('agenda_complet') : __('agenda'),
+    'actions' => ($showAttendanceSummary ? '<a href="manage-events.php?onglet=ajouter" aria-label="' . app_escape(__('ajouter_date')) . '">' . app_mobile_icon('plus', 23) . '</a>' : '')
+        . '<a href="' . app_escape($calendarUrl) . '" aria-label="' . app_escape(__('sabonner_au_calendrier_ical')) . '">' . app_mobile_icon('calendar-add') . '</a>',
+]);
+?>
+      <?php if ($todayEvent !== null): ?>
+      <?php
+          $todayStep = app_user_sees_roadmap($user, $todayEvent) ? app_first_step(app_event_roadmap($todayEvent)) : null;
+          $todayCity = app_event_city($todayEvent);
+      ?>
+      <a class="m-only m-today" href="event.php?id=<?= rawurlencode($todayEvent['id']) ?>">
+        <span class="m-today-place"><?= app_escape($todayCity !== '' ? __('mobile_aujourdhui_lieu', ['place' => $todayCity]) : app_long_date($today, true, false)) ?></span>
+        <strong><?= app_escape($todayEvent['title']) ?></strong>
+        <span class="m-today-line"><span><?= app_escape($todayStep !== null ? __('mobile_premier_rdv_heure', ['time' => $todayStep[0]]) : ($todayEvent['all_day'] ? __('journee_entiere') : app_event_time_range($todayEvent))) ?></span><span class="m-today-go"><?= app_escape(__('voir_date')) ?></span></span>
+      </a>
+      <?php endif; ?>
       <?php if ($featuredAnnouncement !== null || $showAllAnnouncements): ?>
       <section class="announcements" id="annonces" aria-label="<?= app_escape(__('annonces')) ?>">
         <?php if ($featuredAnnouncement !== null): ?>
+        <?php app_mobile_announcement($featuredAnnouncement, $user, $announcementAuthors); ?>
         <?php announcementCard($featuredAnnouncement, $user, $announcementAuthors, true); ?>
         <?php endif; ?>
         <?php if ($foldedAnnouncements !== []): ?>
@@ -493,11 +557,19 @@ function announcementCard(array $announcement, array $user, array $authors, bool
             // Filters folded in an accordion, open while a filter other than the default one is
             // active; its title sums up what is shown.
             $activeFilters = array_filter([
-                $presenceFilter !== null ? app_attendance_filters()[$presenceFilter] : null,
-                $activeSection === 'Toutes' ? __('toutes_sections') : ($sectionLabels[$activeSection] ?? null),
+                $showPast ? __('dates_passees_comprises') : null,
+                $presenceFilter !== null ? ($presenceFilter === ATTENDANCE_TO_ANSWER ? __('mobile_a_repondre', ['n' => $toAnswerCount]) : app_attendance_filters()[$presenceFilter]) : null,
+                match ($activeSection) { 'Toutes' => __('toutes_sections'), AGENDA_SCOPE_FILTER => __('mon_perimetre'), default => $sectionLabels[$activeSection] ?? null },
             ]);
-            $filtersOpen = $presenceFilter !== null || $activeSection !== $defaultSection;
+            $filtersOpen = $showPast || ($presenceFilter !== null && $presenceFilter !== ATTENDANCE_TO_ANSWER) || $activeSection !== $defaultSection;
         ?>
+        <div class="agenda-filters">
+        <?php if ($canFilterPresence): ?>
+        <div class="m-only m-agenda-tabs">
+          <a href="<?= app_escape(sectionUrl($activeSection, null)) ?>"<?= $presenceFilter === null ? ' aria-current="page"' : '' ?>><?= app_escape(__('mobile_a_venir')) ?></a>
+          <a href="<?= app_escape(sectionUrl($activeSection, ATTENDANCE_TO_ANSWER)) ?>"<?= $presenceFilter === ATTENDANCE_TO_ANSWER ? ' aria-current="page"' : '' ?>><?= app_escape(__('mobile_a_repondre', ['n' => $toAnswerCount])) ?></a>
+        </div>
+        <?php endif; ?>
         <details class="filters-accordion"<?= $filtersOpen ? ' open' : '' ?>>
           <summary>
             <span class="filters-accordion-title"><?= app_escape(__('filtres')) ?></span>
@@ -505,6 +577,15 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           </summary>
         <nav class="filters" aria-label="<?= app_escape(__('filtrer_dates')) ?>">
           <div class="filter-rows">
+          <?php // Applied at once (menu.js, data-autosubmit): unticked, only the hidden "passees=1" is sent. ?>
+          <form class="response-filters upcoming-filter" method="get" action="<?= $showAllEvents ? 'agenda.php' : 'index.php' ?>#agenda" data-autosubmit>
+            <input type="hidden" name="section" value="<?= app_escape($activeSection) ?>">
+            <?php if ($presenceFilter !== null): ?><input type="hidden" name="presence" value="<?= app_escape($presenceFilter) ?>"><?php endif; ?>
+            <?php if ($showAllEvents && $selectedYears !== $defaultYears): ?><input type="hidden" name="annees" value="<?= app_escape(implode(',', $selectedYears)) ?>"><?php endif; ?>
+            <input type="hidden" name="passees" value="1">
+            <label class="section-assignment-option"><input type="checkbox" name="passees" value="0"<?= $showPast ? '' : ' checked' ?>> <?= app_escape(__('nafficher_que_dates_a_venir')) ?></label>
+            <button class="secondary-button compact-button" type="submit" data-autosubmit-button><?= app_escape(__('appliquer')) ?></button>
+          </form>
           <?php if ($canFilterPresence): ?>
           <div class="response-filters" role="group" aria-label="<?= app_escape(__('filtrer_selon_mes_reponses')) ?>">
             <span class="filter-row-label"><?= app_escape(__('mes_reponses')) ?></span>
@@ -530,6 +611,9 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           <?php if ($user['role'] !== 'musician' || count($availableSections) > 1): ?>
           <div class="section-filters">
             <a class="filter-button filter-all<?= $activeSection === 'Toutes' ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl('Toutes')) ?>"<?= $activeSection === 'Toutes' ? ' aria-current="page"' : '' ?>><?= app_escape(__('toutes_sections')) ?></a>
+            <?php if ($scopeLeaves !== []): ?>
+            <a class="filter-button filter-all<?= $activeSection === AGENDA_SCOPE_FILTER ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl(AGENDA_SCOPE_FILTER)) ?>"<?= $activeSection === AGENDA_SCOPE_FILTER ? ' aria-current="page"' : '' ?> title="<?= app_escape(app_describe_sections($scopeLeaves)) ?>"><?= app_escape(__('mon_perimetre')) ?></a>
+            <?php endif; ?>
             <?php // Sections unchecked under "Filtres" in Configuration > Sections are not offered (the active one stays). ?>
             <?php foreach (array_filter($availableSections, static fn (string $section): bool => $section === $activeSection || app_section_shown($section, 'filters')) as $section): ?>
             <a class="filter-button<?= isset(app_section_tree()[$section]) ? ' filter-branch' : ' filter-child' ?><?= $activeSection === $section ? ' is-active' : '' ?>" href="<?= app_escape(sectionUrl($section)) ?>"<?= $activeSection === $section ? ' aria-current="page"' : '' ?>><?= app_escape($sectionLabels[$section]) ?></a>
@@ -539,9 +623,12 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           </div>
         </nav>
         </details>
+        </div>
 
         <?php if ($visibleEvents !== []): ?>
-        <div class="event-list">
+        <?php app_dates_quick_filter(); ?>
+        <div class="event-list" data-quick-filter-list>
+          <?php $listedMonth = ''; ?>
           <?php foreach ($visibleEvents as $event): ?>
           <?php
               $date = $event['date_object'];
@@ -557,7 +644,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
                   $presentBySection[$leaf] = [];
                   foreach ($members as $member) {
                       if (in_array($leaf, $member['sections'], true) && ($eventResponses[$member['id']] ?? null) === 'present') {
-                          $presentBySection[$leaf][] = $member['username'];
+                          $presentBySection[$leaf][] = $member['name'];
                       }
                   }
               }
@@ -565,15 +652,28 @@ function announcementCard(array $announcement, array $user, array $authors, bool
               $canRespond = $eventId !== ''
                   && array_intersect($event['sections'], $userLeafSections) !== [];
           ?>
-          <article class="event-card status-<?= app_escape($event['status']) ?>"<?= $eventId !== '' ? ' id="event-' . app_escape($eventId) . '"' : '' ?>>
+          <?php if ($listedMonth !== $date->format('Y-m')): ?>
+          <?php $listedMonth = $date->format('Y-m'); ?>
+          <h3 class="m-only m-month"><?= app_escape(app_month_name((int) $date->format('n'), true) . ' ' . $date->format('Y')) ?></h3>
+          <?php endif; ?>
+          <article class="event-card status-<?= app_escape($event['status']) ?>"<?= $eventId !== '' ? ' id="event-' . app_escape($eventId) . '"' : '' ?> data-search="<?= app_escape(app_event_search_text($event)) ?>">
             <span class="status-badge event-status status-badge-<?= app_escape($event['status']) ?>"><?= app_escape(app_statuses()[$event['status']]) ?></span>
             <div class="event-date" aria-label="<?= app_escape(app_long_date($date, true, false, false)) ?>">
+              <span class="m-only"><?= app_escape(app_ucfirst(app_weekday_short((int) $date->format('N')))) ?></span>
               <span class="date-day"><?= app_escape($date->format('d')) ?></span>
+              <?php if ($eventEndDate instanceof DateTimeImmutable && $eventEndDate > $date): ?><span class="m-only">→ <?= $eventEndDate->format('d') ?></span><?php endif; ?>
               <span class="date-month"><?= app_escape($month) ?></span>
             </div>
             <div class="event-details">
               <p class="event-weekday"><?= app_escape($weekday) ?></p>
               <h3><?php if ($eventId !== ''): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($eventId) ?>"><?= app_escape($event['title']) ?></a><?php else: ?><?= app_escape($event['title']) ?><?php endif; ?><?= app_change_badge(app_event_change_notice($event, $user, $seenState)) ?></h3>
+              <?php // Phones: the town and the time only; the rest is on the page of the date. ?>
+              <?php
+                  $brief = array_filter([app_event_city($event), $event['all_day'] ? __('journee_entiere') : app_event_time_range($event)]);
+                  $city = app_event_city($event) !== '' ? array_shift($brief) : '';
+              ?>
+              <p class="m-only m-brief"><?php if ($city !== ''): ?><strong><?= app_escape($city) ?></strong><?= $brief !== [] ? ' · ' : '' ?><?php endif; ?><?= app_escape(implode('', $brief)) ?></p>
+              <?php if ($event['status'] !== 'confirmed'): ?><p class="m-only m-state"><?= app_escape(app_statuses()[$event['status']]) ?></p><?php endif; ?>
               <div class="event-sections" aria-label="<?= app_escape(__('sections_concernees')) ?>">
                 <?php foreach (app_section_display_items($event['all_sections']) as $eventSection): ?>
                 <span class="section-tag <?= app_escape(app_section_css_class($eventSection)) ?>"><?= app_escape($sectionLabels[$eventSection]) ?></span>
@@ -595,6 +695,8 @@ function announcementCard(array $announcement, array $user, array $authors, bool
             </div>
             <?php // No answer buttons on a finished, cancelled or refused date (shown disabled on its page). ?>
             <?php if ($canRespond && !app_event_attendance_locked($event)): ?>
+            <?php $answerLabel = match ($attendance) { ATTENDANCE_NO_RESPONSE => __('mobile_repondre'), 'undecided' => __('mobile_a_voir'), default => $attendanceOptions[$attendance] }; ?>
+            <button class="m-only m-pill m-answer-<?= app_escape($attendance) ?> is-selected" type="button" data-m-answer aria-expanded="false" aria-label="<?= app_escape(__('mobile_agenda_reponse', ['title' => $event['title'], 'answer' => $attendance === ATTENDANCE_NO_RESPONSE ? app_no_response_label() : $attendanceOptions[$attendance]])) ?>"><?= app_escape($answerLabel) ?></button>
             <form class="attendance-form" method="post" action="attendance-action.php">
               <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
               <input type="hidden" name="event_id" value="<?= app_escape($eventId) ?>">
@@ -602,6 +704,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
               <input type="hidden" name="section" value="<?= app_escape($activeSection) ?>">
               <?php if ($presenceFilter !== null): ?><input type="hidden" name="presence" value="<?= app_escape($presenceFilter) ?>"><?php endif; ?>
               <?php if ($showAllEvents && $selectedYears !== $defaultYears): ?><input type="hidden" name="annees" value="<?= app_escape(implode(',', $selectedYears)) ?>"><?php endif; ?>
+              <?php if ($showPast): ?><input type="hidden" name="passees" value="1"><?php endif; ?>
               <span class="attendance-label"><?= app_escape(__('ma_reponse')) ?></span>
               <div class="attendance-options" role="group" aria-label="<?= app_escape(__('votre_reponse_title', ['title' => $event['title']])) ?>">
                 <?php foreach ($attendanceOptions as $response => $label): ?>
@@ -641,7 +744,10 @@ function announcementCard(array $announcement, array $user, array $authors, bool
             <?php endif; ?>
           </article>
           <?php endforeach; ?>
+          <p class="no-filter-results" data-quick-filter-empty hidden><?= app_escape(__('aucune_date_titre_lieu')) ?></p>
         </div>
+        <?php elseif (!$showPast && $eventsBeforeYears === [] && $allEvents !== []): ?>
+        <p class="no-filter-results"><?= app_escape(__('aucune_date_a_venir_agenda')) ?></p>
         <?php elseif ($showAllEvents && $listedEvents === [] && $allEvents !== []): ?>
         <p class="no-filter-results"><?= $selectedYears === [] ? __('selectionnez_moins_annee_afficher_dates') : __('aucune_date_annees_selectionnees_phrase') ?></p>
         <?php elseif ($listedEvents === []): ?>
@@ -651,7 +757,7 @@ function announcementCard(array $announcement, array $user, array $authors, bool
           <span><?= $showAllEvents ? __('evenements_ajoutes_liste_apparaitront_ici_phrase') : __('prochains_rendez_vous_apparaitront_ici_tres') ?></span>
         </p>
         <?php else: ?>
-        <p class="no-filter-results"><?= $presenceFilter === ATTENDANCE_NO_RESPONSE ? __('vous_avez_repondu_toutes_ces_dates_phrase') : ($presenceFilter !== null ? app_escape(__('aucune_ces_dates_na_answer_comme', ['answer' => app_attendance_filters()[$presenceFilter]])) : __('aucune_date_cette_section_moment_phrase')) ?></p>
+        <p class="no-filter-results"><?= in_array($presenceFilter, [ATTENDANCE_NO_RESPONSE, ATTENDANCE_TO_ANSWER], true) ? __('vous_avez_repondu_toutes_ces_dates_phrase') : ($presenceFilter !== null ? app_escape(__('aucune_ces_dates_na_answer_comme', ['answer' => app_attendance_filters()[$presenceFilter]])) : __('aucune_date_cette_section_moment_phrase')) ?></p>
         <?php endif; ?>
       </section>
 

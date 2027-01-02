@@ -6,14 +6,13 @@ declare(strict_types=1);
 // versions: a square (the thumbnail) and a portrait (3:4), both cut from the top of the picture,
 // where the face usually is, and centred across. Photos are stored in data/uploads ("photo-….jpg"
 // and "photo-…-portrait.jpg"), named on the account ("photo" in users.json, the square), and
-// served to logged-in members only (photo.php). Artists change their own photo, managers theirs and
-// those of their scope, administrators every photo; every change goes to the audit journal.
+// served to logged-in members only (photo.php). Members change their own photo, managers also those
+// of their scope, administrators every photo; every change goes to the audit journal.
 
 const PHOTO_SIZE = 400;
 const PHOTO_PORTRAIT_WIDTH = 600;
 const PHOTO_PORTRAIT_HEIGHT = 800;
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
-const PHOTO_EDITOR_ROLES = ['musician', 'manager', 'admin'];
 
 function app_photo_path(string $name): ?string
 {
@@ -95,15 +94,11 @@ function app_user_photo(array $user): ?string
     return $path !== null && is_file($path) ? $name : null;
 }
 
-// Whether $actor may change the photo of $target: administrators every photo, managers those of
-// their own and of the artists and managers of their scope, artists their own.
+// Whether $actor may change the photo of $target: everyone their own, managers those of the
+// artists and managers of their scope, administrators every photo.
 function app_can_edit_photo(array $actor, array $target): bool
 {
-    $role = $actor['role'] ?? '';
-    if (!in_array($role, PHOTO_EDITOR_ROLES, true)) {
-        return false;
-    }
-    return $role === 'admin'
+    return ($actor['role'] ?? '') === 'admin'
         || (string) ($actor['id'] ?? '') === (string) ($target['id'] ?? '')
         || app_manager_scope_includes($actor, $target);
 }
@@ -179,11 +174,11 @@ function app_photo_url(array $user, bool $portrait = false): ?string
     return 'photo.php?' . http_build_query(['id' => (string) $user['id'], 'v' => substr($photo, 6, 8)] + ($portrait ? ['format' => 'portrait'] : []));
 }
 
-// Name shown in the Trombinoscope: first name and last name when known, otherwise the login.
+// Name shown in the Trombinoscope and on photos: the name shown everywhere (nickname, otherwise
+// first name and initial of the last name, otherwise the login).
 function app_member_display_name(array $user): string
 {
-    $name = trim((string) ($user['first_name'] ?? '') . ' ' . (string) ($user['last_name'] ?? ''));
-    return $name !== '' ? $name : (string) ($user['username'] ?? '');
+    return app_user_display_name($user);
 }
 
 // Thumbnail opening the portrait version enlarged (menu.js), or the initials when there is no photo.
@@ -209,7 +204,9 @@ function app_photo_thumb(array $user, string $class = '', int $size = 96): strin
         $url = app_photo_url($user);
         return '<img class="' . app_escape($classes) . '" src="' . app_escape($url) . '" alt="' . app_escape(__('photo_name', ['name' => $name])) . '" width="' . $size . '" height="' . $size . '" style="object-fit:cover;border-radius:18%" loading="lazy">';
     }
-    $words = preg_split('/[\s._-]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
+    // Initials of the first and last names when known, otherwise of the words of the name shown.
+    $fullName = trim((string) ($user['first_name'] ?? '') . ' ' . (string) ($user['last_name'] ?? ''));
+    $words = preg_split('/[\s._-]+/u', $fullName !== '' ? $fullName : $name, -1, PREG_SPLIT_NO_EMPTY) ?: [$name];
     $initials = '';
     foreach (array_slice($words, 0, 2) as $word) {
         $initials .= function_exists('mb_substr') ? mb_strtoupper(mb_substr($word, 0, 1)) : strtoupper(substr($word, 0, 1));
@@ -258,7 +255,7 @@ function app_photo_panel(array $target, array $actor, string $return, string $he
               </form>
               <?php endif; ?>
               <?php else: ?>
-              <p class="muted-copy"><?= app_impersonator() !== null ? __('photo_change_agissant_tant_ce_membre') : __('seuls_membre_artiste_manager_managers_sous') ?></p>
+              <p class="muted-copy"><?= __('photo_change_agissant_tant_ce_membre') ?></p>
               <?php endif; ?>
             </div>
           </div>

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // Trombinoscope: the photos of the active members, by branch and sub-section (a member of several
 // sub-sections appears in each); sections unchecked under "Trombinoscope" in Configuration >
-// Sections are left out (a hidden branch hides its sub-sections). Every logged-in member sees it; artists change their own photo
+// Sections are left out (a hidden branch hides its sub-sections). Every logged-in member sees it; members change their own photo
 // in "Mon compte", administrators every photo.
 require __DIR__ . '/lib/bootstrap.php';
 $user = app_require_login();

@@ -26,6 +26,6 @@ echo json_encode([
     'scope' => './',
     'display' => 'standalone',
     'background_color' => '#f5f1e8',
-    'theme_color' => '#f5f1e8',
+    'theme_color' => '#4a4e52',
     'icons' => [$icon(192, 'any'), $icon(512, 'any'), $icon(192, 'maskable'), $icon(512, 'maskable')],
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

@@ -33,6 +33,13 @@ $endTimeInput = $_POST['end_time'] ?? '';
 $status = $_POST['status'] ?? 'pending';
 $allDayInput = $_POST['all_day'] ?? '';
 $scalarInputs = [$titleInput, $date, $endDate, $timeInput, $locationInput, $urlInput, $endTimeInput, $status, $allDayInput];
+// Formula of the date: required from logisticians and administrators (who see the field) once
+// formulas exist, checked before anything is saved.
+if (app_can_manage_logistics($user) && array_key_exists('formula', $_POST) && app_logistics_formulas() !== []
+    && !(is_string($_POST['formula']) && isset(app_logistics_formulas()[$_POST['formula']]))) {
+    app_flash(__('choisissez_formule_date'), 'error');
+    app_redirect($formUrl);
+}
 if (array_filter($scalarInputs, static fn (mixed $value): bool => !is_string($value)) !== []) {
     http_response_code(400);
     exit(__('champs_levenement_sont_invalides_phrase'));
@@ -188,6 +195,16 @@ $updated = [
     'location' => $location,
     'sections' => $selectedSections,
 ];
+// Place to geolocate (searched on the map, distinct from the "Lieu" shown) and its position on
+// the map (hidden field), both in the folded block of the date form (place-picker.js).
+$geoPlace = app_clean_line($_POST['geo_place'] ?? '', 300);
+if ($geoPlace !== '') {
+    $updated['geo_place'] = $geoPlace;
+}
+$coordinates = app_parse_coordinates($_POST['coordinates'] ?? '');
+if ($coordinates !== null) {
+    $updated['coordinates'] = app_format_coordinates($coordinates);
+}
 if ($endDate !== '') {
     $updated['end_date'] = $endDate;
 }
@@ -207,12 +224,18 @@ if ($adminNote !== null && $adminNote !== '') {
     $updated['admin_note'] = $adminNote;
 }
 
+// Eligibility for mileage expenses; kept as it is when the field is missing, or locked because a
+// declaration uses the date (changed on mileage-admin.php, after a confirmation).
+$mileage = $_POST['mileage'] ?? null;
+$mileage = is_string($mileage) && isset(MILEAGE_ELIGIBILITY[$mileage])
+    && ($eventId === '' || app_mileage_declarations_using(app_mileage_read(), [$eventId]) === 0) ? $mileage : null;
+
 $found = false;
 $forbidden = false;
 $notReserved = false;
 $savedEventId = $eventId !== '' ? $eventId : bin2hex(random_bytes(16));
 $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
-$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $isScopedManager, $guestSections, $endDate, $url, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
+$events = update_json_file($path, static function (array $events) use ($eventId, $savedEventId, $now, $user, $impersonator, $updated, $mileage, $isScopedManager, $guestSections, $endDate, $url, $coordinates, $geoPlace, $endTime, $comment, $adminNote, $roadmap, $uploadedQr, $resetQr, $postedDocuments, &$obsoleteQr, &$obsoleteDocuments, &$found, &$forbidden, &$notReserved): array {
     // Files of the documents: new uploads, and the files this date already had.
     $keepDocuments = static function (array $previousFiles) use ($postedDocuments): array {
         return app_roadmap_documents(array_map(
@@ -252,6 +275,12 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
             if ($url === '') {
                 unset($event['url']);
             }
+            if ($coordinates === null) {
+                unset($event['coordinates']);
+            }
+            if ($geoPlace === '') {
+                unset($event['geo_place']);
+            }
             if ($endTime === '') {
                 unset($event['end_time']);
             }
@@ -260,6 +289,9 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
             }
             if ($adminNote === '') {
                 unset($event['admin_note']);
+            }
+            if ($mileage !== null) {
+                $event = app_mileage_set_eligibility($event, $mileage);
             }
             // The duration of earlier versions is replaced by the end time.
             unset($event['duration_minutes']);
@@ -285,6 +317,7 @@ $events = update_json_file($path, static function (array $events) use ($eventId,
 
     if ($eventId === '') {
         $updated['id'] = $savedEventId;
+        $updated = app_mileage_set_eligibility($updated, $mileage ?? 'undecided');
         $roadmap['qr']['image'] = $uploadedQr;
         $roadmap['documents'] = $keepDocuments([]);
         $updated['roadmap'] = $roadmap;
@@ -317,6 +350,20 @@ if (!$found) {
 }
 app_delete_upload($obsoleteQr);
 array_map('app_delete_roadmap_document', $obsoleteDocuments);
+// Formula of the date, chosen in the form by logisticians and administrators; kept with the
+// logistics follow-up of the date, where its Logistique page reads and changes it too.
+if (app_can_manage_logistics($user) && array_key_exists('formula', $_POST)) {
+    $formula = is_string($_POST['formula']) && isset(app_logistics_formulas()[$_POST['formula']]) ? $_POST['formula'] : null;
+    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($savedEventId, $formula): array {
+        $entry = is_array($logistics[$savedEventId] ?? null) ? $logistics[$savedEventId] : [];
+        if (($entry['formula'] ?? null) === $formula) {
+            return $logistics;
+        }
+        $entry['formula'] = $formula;
+        $logistics[$savedEventId] = $entry;
+        return $logistics;
+    });
+}
 app_flash(
     $eventId === '' ? __('date_ete_ajoutee_phrase') : __('date_ete_mise_jour_phrase'),
     'success',

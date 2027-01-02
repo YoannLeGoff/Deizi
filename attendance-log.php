@@ -12,15 +12,20 @@ foreach (read_json_file(app_data_path('events.json')) as $event) {
         $existingEventIds[$event['id']] = true;
     }
 }
-$entries = app_attendance_log_read(true);
+$entries = app_audit_log_for($admin);
+$sources = ATTENDANCE_LOG_SOURCES;
+if (!app_can_manage_logistics($admin)) {
+    unset($sources['mileage']);
+}
 
 $eventOptions = [];
 $memberOptions = [];
 foreach ($entries as $entry) {
-    if (!app_is_account_log_entry($entry) && !app_is_login_log_entry($entry)) {
+    if (!app_is_account_log_entry($entry) && !app_is_login_log_entry($entry) && !app_is_mileage_log_entry($entry)) {
         $eventOptions[$entry['event_id']] = ($entry['event_date'] ?? '') . ' — ' . ($entry['event_title'] ?? '');
     }
-    if (!app_is_event_log_entry($entry)) {
+    // A change of scale or settings concerns no member.
+    if (!app_is_event_log_entry($entry) && $entry['member_id'] !== '') {
         $memberOptions[$entry['member_id']] = (string) ($entry['member'] ?? $entry['member_id']);
     }
 }
@@ -29,7 +34,7 @@ natcasesort($memberOptions);
 
 $filterEvent = is_string($_GET['event'] ?? null) && isset($eventOptions[$_GET['event']]) ? $_GET['event'] : '';
 $filterMember = is_string($_GET['member'] ?? null) && isset($memberOptions[$_GET['member']]) ? $_GET['member'] : '';
-$filterSource = is_string($_GET['source'] ?? null) && isset(ATTENDANCE_LOG_SOURCES[$_GET['source']]) ? $_GET['source'] : '';
+$filterSource = is_string($_GET['source'] ?? null) && isset($sources[$_GET['source']]) ? $_GET['source'] : '';
 
 $entries = array_reverse(array_values(array_filter(
     $entries,
@@ -56,6 +61,18 @@ if (($_GET['format'] ?? '') === 'csv') {
                     '',
                     (string) ($entry['by'] ?? ''),
                     app_label(ATTENDANCE_LOG_SOURCES['login']),
+                ];
+            }
+            if (app_is_mileage_log_entry($entry)) {
+                return [
+                    app_format_log_time($entry['at']),
+                    '',
+                    '',
+                    (string) ($entry['member'] ?? ''),
+                    app_label(MILEAGE_LOG_ACTIONS[$entry['action']]),
+                    (string) $entry['year'],
+                    (string) ($entry['by'] ?? ''),
+                    app_label(ATTENDANCE_LOG_SOURCES['mileage']),
                 ];
             }
             if (app_is_account_log_entry($entry)) {
@@ -140,7 +157,7 @@ app_header('Journal d’audit', $admin);
               <label for="log-source"><?= app_escape(__('source')) ?></label>
               <select id="log-source" name="source">
                 <option value=""><?= app_escape(__('toutes_sources')) ?></option>
-                <?php foreach (ATTENDANCE_LOG_SOURCES as $value => $label): ?>
+                <?php foreach ($sources as $value => $label): ?>
                 <option value="<?= app_escape($value) ?>"<?= $filterSource === $value ? ' selected' : '' ?>><?= app_escape(app_label($label)) ?></option>
                 <?php endforeach; ?>
               </select>

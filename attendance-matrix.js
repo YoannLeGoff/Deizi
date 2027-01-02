@@ -18,6 +18,14 @@ if (matrixForm) {
     "": "",
   };
   const buttons = new Map();
+  // Sub-sections as accordions, open by default.
+  matrixForm.querySelectorAll("[data-matrix-toggle]").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const group = toggle.closest("[data-matrix-subsection]");
+      const collapsed = group.classList.toggle("is-collapsed");
+      toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+  });
   // Automatic saving: each change is sent on its own, shortly after the last click on the cell.
   const csrfToken = matrixForm.querySelector('input[name="csrf_token"]').value;
   const returnEvent = matrixForm.querySelector('input[name="return_event"]')?.value ?? "";

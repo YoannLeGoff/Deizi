@@ -278,9 +278,113 @@ function app_normalize_roadmap(mixed $raw): array
     ];
 }
 
+// Coordinates [latitude, longitude] of a "lat,lng" value, or null.
+function app_parse_coordinates(mixed $value): ?array
+{
+    if (!is_string($value) || preg_match('/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $value, $match) !== 1) {
+        return null;
+    }
+    [$lat, $lng] = [(float) $match[1], (float) $match[2]];
+    return abs($lat) <= 90 && abs($lng) <= 180 ? [$lat, $lng] : null;
+}
+
+// Position of the place of a date ("coordinates": "lat,lng", set in the date form by
+// place-picker.js; never shown, used by the map of the Logistique report), or null.
+function app_event_coordinates(array $event): ?array
+{
+    return app_parse_coordinates($event['coordinates'] ?? '');
+}
+
+// "lat,lng" value stored for a position.
+function app_format_coordinates(array $point): string
+{
+    return sprintf('%.6F,%.6F', $point[0], $point[1]);
+}
+
+// Position of a place (place-picker.js), searched by name or set on a map, for the date form and the
+// headquarters: fields "geo_place" and "coordinates" (hidden). $placeField is the id of the field
+// holding the name of the place. Folded by default; the map is drawn when it is opened.
+function app_render_place_picker(?array $coordinates, string $query, string $help, string $placeField): void
+{
+    ?>
+            <details class="place-picker" data-place-picker data-place-field="<?= app_escape($placeField) ?>" data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" data-text-none="<?= app_escape(__('position_aucune')) ?>" data-text-set="<?= app_escape(__('position_placee')) ?>" data-text-searching="<?= app_escape(__('position_recherche')) ?>" data-text-not-found="<?= app_escape(__('position_lieu_introuvable')) ?>" data-text-no-place="<?= app_escape(__('position_lieu_vide')) ?>" data-text-placed-short="<?= app_escape(__('position_placee_court')) ?>" data-text-unplaced-short="<?= app_escape(__('position_non_placee_court')) ?>">
+              <summary><?= app_escape(__('position_carte')) ?> <span class="place-picker-state" data-place-state><?= app_escape($coordinates !== null ? __('position_placee_court') : __('position_non_placee_court')) ?></span></summary>
+              <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+              <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+              <script src="<?= app_escape(app_asset_url('place-picker.js')) ?>" defer></script>
+              <div class="place-picker-body">
+                <p class="field-help"><?= app_escape($help) ?></p>
+                <label for="event-geo-place"><?= app_escape(__('lieu_a_geolocaliser')) ?></label>
+                <input id="event-geo-place" name="geo_place" maxlength="300" placeholder="<?= app_escape(__('lieu_a_geolocaliser_exemple')) ?>" value="<?= app_escape($query) ?>" data-place-query>
+                <input type="hidden" name="coordinates" value="<?= app_escape($coordinates !== null ? app_format_coordinates($coordinates) : '') ?>" data-place-value>
+                <div class="place-picker-actions">
+                  <button class="secondary-button compact-button" type="button" data-place-search><?= app_escape(__('localiser_lieu')) ?></button>
+                  <button class="secondary-button compact-button" type="button" data-place-clear><?= app_escape(__('retirer_position')) ?></button>
+                  <span class="field-help" data-place-status aria-live="polite"></span>
+                </div>
+                <div class="place-picker-map" data-place-map role="region" aria-label="<?= app_escape(__('position_carte')) ?>"></div>
+              </div>
+            </details>
+<?php
+}
+
+// Coordinates [latitude, longitude] of a map link of a roadmap ("Lien vers le lieu (plan)"), or
+// null when none can be read from the link itself: Google Maps (pin "!3d…!4d…", "@lat,lng",
+// "?q=lat,lng", "query=", "ll=", "destination="…), OpenStreetMap ("mlat/mlon", "#map=z/lat/lng")
+// and "geo:" links. Short links (maps.app.goo.gl…) carry no coordinates and give null.
+function app_map_coordinates(string $url): ?array
+{
+    $url = rawurldecode($url);
+    $number = '(-?\d{1,3}(?:\.\d+)?)';
+    $patterns = [
+        '/!3d' . $number . '!4d' . $number . '/',
+        '/[?&#](?:mlat=' . $number . '&mlon=' . $number . ')/',
+        '/#map=\d+(?:\.\d+)?\/' . $number . '\/' . $number . '/',
+        '/[?&](?:q|query|ll|sll|center|destination|daddr|saddr)=(?:loc:)?' . $number . ',\s*\+?' . $number . '(?:$|[&,#])/',
+        '/@' . $number . ',' . $number . '/',
+        '/^geo:' . $number . ',' . $number . '/',
+    ];
+    foreach ($patterns as $pattern) {
+        if (preg_match($pattern, $url, $match) === 1) {
+            [$lat, $lng] = [(float) $match[1], (float) $match[2]];
+            if (abs($lat) <= 90 && abs($lng) <= 180 && ($lat !== 0.0 || $lng !== 0.0)) {
+                return [$lat, $lng];
+            }
+        }
+    }
+    return null;
+}
+
 function app_event_roadmap(array $event): array
 {
     return app_normalize_roadmap($event['roadmap'] ?? []);
+}
+
+// Position of a date for maps and distances: the one set in its form, or that of the map link of
+// its roadmap; null when neither gives one.
+function app_event_position(array $event): ?array
+{
+    return app_event_coordinates($event) ?? app_map_coordinates(app_event_roadmap($event)['location_url']);
+}
+
+// What the location of a date lacks (data-cleanse.php).
+const EVENT_LOCATION_GAPS = ['place' => 'Lieu vide', 'position' => 'Lieu non placé sur la carte'];
+
+function app_event_location_gap(array $event): ?string
+{
+    return trim((string) ($event['location'] ?? '')) === '' ? 'place' : (app_event_position($event) === null ? 'position' : null);
+}
+
+// Dates whose location is incomplete, latest first; cancelled and refused dates do not matter.
+function app_events_to_locate(array $events): array
+{
+    $events = array_values(array_filter($events, static fn (mixed $event): bool => is_array($event)
+        && is_string($event['id'] ?? null)
+        && app_parse_date($event['date'] ?? null) !== null
+        && !in_array($event['status'] ?? null, ['cancelled', 'refused'], true)
+        && app_event_location_gap($event) !== null));
+    usort($events, static fn (array $first, array $second): int => app_compare_events($second, $first));
+    return $events;
 }
 
 function app_roadmap_is_empty(array $roadmap): bool

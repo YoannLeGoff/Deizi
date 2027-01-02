@@ -939,10 +939,29 @@ function app_render_quote_workflow(): void
     <?php
 }
 
+// Scopes of the dates by logistics status code: the validated outings ("c": confirmed, to
+// invoice, paid), the dates to validate ("b": contract signed or received, awaiting confirmation
+// or contract), the cancelled or refused dates ("z") and the proposals (the other dates still
+// open). The report never counts the cancelled or refused dates; the list of the dates leaves
+// them out unless their box is ticked.
+const LOGISTICS_REPORT_SCOPES = ['saison', 'a_valider', 'proposition', 'annulee'];
+
+function app_logistics_report_scope(array $event, array $logistics): string
+{
+    $code = strtolower(app_logistics_statuses()[app_event_logistics_status($event, $logistics)][0]);
+    return match (true) {
+        str_starts_with($code, 'c') => 'saison',
+        str_starts_with($code, 'b') => 'a_valider',
+        str_starts_with($code, 'z') => 'annulee',
+        default => 'proposition',
+    };
+}
+
 // "Rapport" tab of the Logistique page: figures of one season, for the dates of that season
-// (reserved dates only when $withReserved). Returns the seasons that have dates (most recent
-// first) and, for the chosen one, the counts and amounts shown by the dashboard.
-function app_logistics_report(array $events, array $logistics, ?string $seasonKey, bool $withReserved): array
+// (reserved dates only when $withReserved) that belong to one of $scopes (see
+// LOGISTICS_REPORT_SCOPES). Returns the seasons that have dates (most recent first) and, for the
+// chosen one, the counts and amounts shown by the dashboard and the dates placed on the map.
+function app_logistics_report(array $events, array $logistics, ?string $seasonKey, bool $withReserved, array $scopes = ['saison']): array
 {
     $seasonStart = app_season_start();
     $bySeason = [];
@@ -964,7 +983,6 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
     }
 
     $statuses = app_logistics_statuses();
-    $quoteStatuses = app_quote_statuses();
     $figures = [
         'season' => $bySeason[$seasonKey]['season'],
         'dates' => 0,
@@ -976,9 +994,9 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         'costs' => 0,
         'with_both' => 0,
         'statuses' => array_fill_keys(array_keys($statuses), 0),
-        // Dates by status of the date (the status seen by the artists, managers and organizers).
+        // Dates by status of the date (the status seen by the artists, managers and organizers),
+        // counted on all the dates of the season, the scopes left aside.
         'event_statuses' => array_fill_keys(array_keys(EVENT_STATUSES), 0),
-        'quote_statuses' => array_fill_keys(array_keys($quoteStatuses), 0),
         'quotes' => 0,
         'needs' => [],
         'months' => [],
@@ -987,13 +1005,37 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         // Dates and fees by formula (one formula per date): key ("" without formula) =>
         // [dates, fee, with_fee], in the order of the formulas.
         'formulas' => [],
+        // Dates placed on the map: their position ("coordinates"), otherwise the coordinates of
+        // the "location_url" of their roadmap; 'unplaced' counts the dates without either.
+        'map' => [],
+        'unplaced' => 0,
     ];
     foreach ($bySeason[$seasonKey]['events'] as $event) {
+        // Dates by status of the date: every date of the season, whatever the scopes.
+        $eventStatus = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
+        $figures['event_statuses'][$eventStatus]++;
+        $scope = app_logistics_report_scope($event, $logistics);
+        if (!in_array($scope, $scopes, true)) {
+            continue;
+        }
+        $point = app_event_position($event);
+        if ($point === null) {
+            $figures['unplaced']++;
+        } else {
+            $figures['map'][] = [
+                'lat' => round($point[0], 6),
+                'lng' => round($point[1], 6),
+                'title' => (string) $event['title'],
+                'date' => (string) $event['date'],
+                'location' => is_string($event['location'] ?? null) ? $event['location'] : '',
+                'status' => app_logistics_statuses()[app_event_logistics_status($event, $logistics)][1],
+                'proposal' => $scope !== 'saison',
+                'url' => 'event.php?' . http_build_query(['id' => (string) $event['id']]),
+            ];
+        }
         $followUp = app_event_logistics($logistics, (string) $event['id']);
         $figures['dates']++;
         $figures['statuses'][app_event_logistics_status($event, $logistics)]++;
-        $eventStatus = is_string($event['status'] ?? null) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending';
-        $figures['event_statuses'][$eventStatus]++;
         $formula = $followUp['formula'] ?? '';
         $figures['formulas'][$formula] ??= ['dates' => 0, 'fee' => 0, 'with_fee' => 0];
         $figures['formulas'][$formula]['dates']++;
@@ -1023,7 +1065,6 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         }
         foreach (app_logistics_quotes($followUp, 'sent') as $quote) {
             $figures['quotes']++;
-            $figures['quote_statuses'][$quote['status']] = ($figures['quote_statuses'][$quote['status']] ?? 0) + 1;
         }
         foreach (app_logistics_need_blocks($followUp) as $block) {
             $retained = app_logistics_accepted_total($block['quotes']);
@@ -1034,8 +1075,8 @@ function app_logistics_report(array $events, array $logistics, ?string $seasonKe
         }
     }
     ksort($figures['months']);
-    // Every formula is listed (0 when it has no date), then the dates without formula if any.
-    $figures['formulas'] = array_replace(array_fill_keys(array_keys(app_logistics_formulas()), ['dates' => 0, 'fee' => 0, 'with_fee' => 0]), $figures['formulas']);
+    // The formulas that have dates, in the order of the formulas, then the dates without formula if any.
+    $figures['formulas'] = array_replace(array_intersect_key(array_fill_keys(array_keys(app_logistics_formulas()), null), $figures['formulas']), $figures['formulas']);
     if (isset($figures['formulas'][''])) {
         $withoutFormula = $figures['formulas'][''];
         unset($figures['formulas']['']);
@@ -1102,6 +1143,40 @@ function app_logistics_parse_formulas(mixed $stored): ?array
     return $formulas;
 }
 
+// Default tariff of each formula (Configuration > Feuille de route > Formules > Tarif): the lines
+// of the option offered for this formula, and notes on when it applies (distance, duration…),
+// New quotes start from it. data/settings.json, key
+// "quote_templates": formula key => ['lines' => [...], 'notes' => text]; tariffs of deleted
+// formulas are ignored.
+const QUOTE_TEMPLATE_NOTES_MAX = 1000;
+
+function app_quote_templates(): array
+{
+    static $cache = null;
+    if ($cache === null) {
+        $stored = read_json_file(app_data_path('settings.json'))['quote_templates'] ?? [];
+        $cache = [];
+        foreach (app_logistics_formulas() as $key => $label) {
+            $raw = is_array($stored[$key] ?? null) ? $stored[$key] : [];
+            $template = [
+                'lines' => array_slice(app_normalize_quote_lines($raw['lines'] ?? null), 0, QUOTE_MAX_LINES),
+                'notes' => is_string($raw['notes'] ?? null) ? $raw['notes'] : '',
+            ];
+            if ($template['lines'] !== [] || $template['notes'] !== '') {
+                $cache[$key] = $template;
+            }
+        }
+    }
+    return $cache;
+}
+
+// Option of a quote built from the tariff of a formula (titled with the formula), or null.
+function app_quote_template_group(string $formula): ?array
+{
+    $lines = app_quote_templates()[$formula]['lines'] ?? [];
+    return $lines !== [] ? ['title' => app_logistics_formulas()[$formula], 'lines' => $lines] : null;
+}
+
 // Documents annexes of a date, as stored or as posted (rows of label and address); a row without a
 // valid http(s) address is dropped, a row without label takes the address as label.
 function app_logistics_documents(mixed $rows): array
@@ -1119,4 +1194,110 @@ function app_logistics_documents(mixed $rows): array
         $documents[] = ['label' => $label !== '' ? $label : $url, 'url' => $url];
     }
     return array_slice($documents, 0, LOGISTICS_DOCUMENTS_MAX);
+}
+
+// Sets the logistics status of a date (key of app_logistics_statuses()); the status of the date
+// follows it, recorded as a change of the date (history of entries, "Modifié" label). Returns
+// whether the status of the date changed, or null for an unknown logistics status. Used by the
+// Logistique page.
+function app_logistics_set_status(string $eventId, string $status, array $user, ?array $impersonator): ?bool
+{
+    $logisticsStatuses = app_logistics_statuses();
+    if (!isset($logisticsStatuses[$status])) {
+        return null;
+    }
+    $eventStatus = $logisticsStatuses[$status][2];
+    $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
+    $changed = false;
+    update_json_file(app_data_path('events.json'), static function (array $events) use ($eventId, $eventStatus, $user, $impersonator, $now, &$changed): array {
+        foreach ($events as &$event) {
+            if (is_array($event) && ($event['id'] ?? null) === $eventId && ($event['status'] ?? 'pending') !== $eventStatus) {
+                $before = $event;
+                $event['status'] = $eventStatus;
+                $event = app_event_record_change($before, $event, $user, $now);
+                $logEntry = app_event_log_entry($before, $event, $user, $impersonator);
+                if ($logEntry !== null) {
+                    app_attendance_log_append([$logEntry]);
+                }
+                $changed = true;
+            }
+        }
+        unset($event);
+        return $events;
+    });
+    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($eventId, $status): array {
+        $entry = is_array($logistics[$eventId] ?? null) ? $logistics[$eventId] : [];
+        $entry['status'] = $status;
+        $logistics[$eventId] = $entry;
+        return $logistics;
+    });
+    return $changed;
+}
+
+// Follow-up of a generated quote to an organizer: 'publish_quote' (public link created, the
+// document frozen), 'unpublish_quote' (link withdrawn) or 'save_quote_tracking' ($tracking:
+// 'status' key, 'accepted_option' position or null, 'note' text or null to keep it). Returns an
+// error message, or null when saved. Used by the Logistique page.
+function app_quote_follow_up(string $eventId, string $quoteId, string $action, array $user, array $tracking = []): ?string
+{
+    $events = read_json_file(app_data_path('events.json'));
+    $event = array_values(array_filter($events, static fn (mixed $item): bool => is_array($item) && ($item['id'] ?? null) === $eventId))[0] ?? [];
+    $issuer = app_quote_issuer();
+    $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
+    $error = null;
+    update_json_file(app_data_path('logistics.json'), static function (array $logistics) use ($eventId, $quoteId, $action, $event, $issuer, $user, $now, $tracking, &$error): array {
+        $entry = is_array($logistics[$eventId] ?? null) ? $logistics[$eventId] : [];
+        $quotes = is_array($entry['quotes'] ?? null) ? array_values($entry['quotes']) : [];
+        $quote = null;
+        foreach (app_event_logistics([$eventId => $entry], $eventId)['quotes'] as $candidate) {
+            if ($candidate['id'] === $quoteId && $candidate['kind'] === 'sent' && app_quote_is_generated($candidate)) {
+                $quote = $candidate;
+            }
+        }
+        if ($quote === null) {
+            $error = __('ce_devis_nexiste_plus_phrase');
+            return $logistics;
+        }
+        $trackingStatus = $tracking['status'] ?? null;
+        if ($action === 'save_quote_tracking' && (!is_string($trackingStatus) || !isset(app_quote_selectable_statuses($quote['share'] !== null)[$trackingStatus]))) {
+            $error = __('ce_statut_nest_possible_ce_devis');
+            return $logistics;
+        }
+        foreach ($quotes as &$stored) {
+            if (!is_array($stored) || ($stored['id'] ?? null) !== $quoteId) {
+                continue;
+            }
+            if ($action === 'publish_quote') {
+                $stored['share'] = [
+                    'token' => bin2hex(random_bytes(24)),
+                    'published_at' => $now,
+                    'published_by' => (string) $user['username'],
+                    'document' => app_quote_document($quote, $event, $issuer),
+                ];
+                // A draft becomes published; a declined or validated quote keeps its status.
+                if ($quote['status_type'] === 'draft') {
+                    $stored['status'] = app_quote_status_default('published');
+                }
+            } elseif ($action === 'unpublish_quote') {
+                unset($stored['share']);
+                if ($quote['status_type'] === 'published') {
+                    $stored['status'] = app_quote_status_default('draft');
+                }
+            } else {
+                $option = $tracking['accepted_option'] ?? null;
+                $stored['status'] = $trackingStatus;
+                $stored['accepted_option'] = is_int($option) && $option >= 0 && $option < count($quote['groups']) ? $option : null;
+                if (is_string($tracking['note'] ?? null)) {
+                    $stored['note'] = $tracking['note'];
+                }
+                $stored['updated_at'] = $now;
+                $stored['updated_by'] = (string) $user['username'];
+            }
+        }
+        unset($stored);
+        $entry['quotes'] = $quotes;
+        $logistics[$eventId] = $entry;
+        return $logistics;
+    });
+    return $error;
 }

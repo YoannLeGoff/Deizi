@@ -43,16 +43,37 @@ if ($event === null):
     // Tabs of the page: the dates ("Dates") or the dashboard of a season (?onglet=rapport).
     $listTab = ($_GET['onglet'] ?? '') === 'rapport' ? 'rapport' : 'dates';
     $statusFilter = is_string($_GET['statut'] ?? null) && isset($listStatuses[$_GET['statut']]) ? $_GET['statut'] : '';
+    // Filters set by the links of the report: one formula ("_none": without formula), one season
+    // (its key) and one scope of the report (effective season or proposals).
+    $formulaFilter = is_string($_GET['formule'] ?? null) && ($_GET['formule'] === '_none' || isset(app_logistics_formulas()[$_GET['formule']])) ? $_GET['formule'] : '';
+    $seasonFilter = is_string($_GET['saison'] ?? null) && ctype_digit($_GET['saison']) ? $_GET['saison'] : '';
+    // "etat": one status of the date (Lead, À valider, Confirmé…).
+    $eventStatusFilter = is_string($_GET['etat'] ?? null) && isset(EVENT_STATUSES[$_GET['etat']]) ? $_GET['etat'] : '';
+    // "portee": scopes ticked in the list (see LOGISTICS_REPORT_SCOPES), comma separated from the
+    // links of the report or as boxes of the form; by default every date but the cancelled or
+    // refused ones ("z").
+    $defaultScopes = ['saison', 'a_valider', 'proposition'];
+    $scopeParam = $_GET['portee'] ?? null;
+    $scopeList = $scopeParam === null ? $defaultScopes : array_values(array_intersect(LOGISTICS_REPORT_SCOPES, is_array($scopeParam) ? array_filter($scopeParam, 'is_string') : explode(',', (string) $scopeParam)));
+    // Kept in the links when it differs from the default ("aucune": no box ticked).
+    $scopeFilter = $scopeList === $defaultScopes ? '' : ($scopeList === [] ? 'aucune' : implode(',', $scopeList));
+    // Names of the scopes (boxes of the Rapport tab and of the list, filters of the list).
+    $scopeLabels = ['saison' => __('sorties_validees'), 'a_valider' => __('a_valider_b'), 'proposition' => __('propositions'), 'annulee' => __('annulees_refusees_z')];
     $currentSeasonStart = app_season_of(new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))['first']->format('Y-m-d');
     $candidates = array_values(array_filter(
         $events,
-        static fn (array $item): bool => ($showAll || max($item['date'], is_string($item['end_date'] ?? null) ? $item['end_date'] : '') >= $currentSeasonStart)
+        static fn (array $item): bool => ($seasonFilter !== ''
+                ? app_season_of(app_parse_date($item['date']), app_season_start())['key'] === $seasonFilter
+                : ($showAll || max($item['date'], is_string($item['end_date'] ?? null) ? $item['end_date'] : '') >= $currentSeasonStart))
             && ($statusFilter === '' || app_event_logistics_status($item, $logistics) === $statusFilter)
+            && ($formulaFilter === '' || (app_event_logistics($logistics, $item['id'])['formula'] ?? '_none') === $formulaFilter)
+            && ($eventStatusFilter === '' || $eventStatus($item) === $eventStatusFilter)
+            && in_array(app_logistics_report_scope($item, $logistics), $scopeList, true)
     ));
     $listed = $showReserved ? $candidates : array_values(array_filter($candidates, static fn (array $item): bool => !app_event_is_reserved($item)));
     $reservedHidden = count($candidates) - count($listed);
     // Links of the page keep the other filters.
-    $listUrl = static fn (array $changes): string => 'logistics.php' . (($query = http_build_query(array_filter(array_merge(['toutes' => $showAll ? '1' : '', 'statut' => $statusFilter, 'reservees' => $showReserved ? '1' : ''], $changes), static fn (string $value): bool => $value !== ''))) !== '' ? '?' . $query : '');
+    $listUrl = static fn (array $changes): string => 'logistics.php' . (($query = http_build_query(array_filter(array_merge(['toutes' => $showAll ? '1' : '', 'statut' => $statusFilter, 'reservees' => $showReserved ? '1' : '', 'formule' => $formulaFilter, 'saison' => $seasonFilter, 'portee' => $scopeFilter, 'etat' => $eventStatusFilter], $changes), static fn (string $value): bool => $value !== ''))) !== '' ? '?' . $query : '');
     $rows = [];
     foreach ($listed as $item) {
         $followUp = app_event_logistics($logistics, $item['id']);
@@ -83,7 +104,7 @@ if ($event === null):
       <section class="management-section">
         <div class="eyebrow-row">
           <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(__('gestion_administrative_majuscules')) ?></p>
-          <?php app_page_links([['Retour à l’agenda', 'index.php'], $listTab === 'rapport' ? null : ($showAll ? [__('saison_cours_suivantes'), $listUrl(['toutes' => ''])] : [__('afficher_aussi_saisons_passees'), $listUrl(['toutes' => '1'])]), ['Paramètres des devis', 'logistics-settings.php']]); ?>
+          <?php app_page_links([['Retour à l’agenda', 'index.php'], $listTab === 'rapport' ? null : ($showAll ? [__('saison_cours_suivantes'), $listUrl(['toutes' => ''])] : [__('afficher_aussi_saisons_passees'), $listUrl(['toutes' => '1'])]), ['Frais kilométriques', 'mileage-admin.php'], ['Paramètres des devis', 'logistics-settings.php']]); ?>
         </div>
         <div class="section-heading">
           <div>
@@ -99,7 +120,15 @@ if ($event === null):
         <?php if ($listTab === 'rapport'): ?>
         <?php
             $requestedSeason = is_string($_GET['saison'] ?? null) && ctype_digit($_GET['saison']) ? $_GET['saison'] : null;
-            $report = app_logistics_report($events, $logistics, $requestedSeason, $showReserved);
+            // Dates counted: the validated outings (logistics status c…, ticked by default) and, when
+            // ticked, the other proposals still open.
+            $withValidated = ($_GET['validees'] ?? '1') !== '0';
+            $withToValidate = ($_GET['avalider'] ?? '') === '1';
+            $withProposals = ($_GET['propositions'] ?? '') === '1';
+            $reportScopes = array_keys(array_filter(['saison' => $withValidated, 'a_valider' => $withToValidate, 'proposition' => $withProposals]));
+            $report = app_logistics_report($events, $logistics, $requestedSeason, $showReserved, $reportScopes);
+            // Dates of the report behind a figure, in the Dates tab.
+            $reportListUrl = static fn (array $filters): string => 'logistics.php?' . http_build_query($filters + ['saison' => $report['season']['season']['key'], 'portee' => implode(',', $reportScopes)] + ($showReserved ? ['reservees' => '1'] : []));
             $figures = $report['season'];
             $money = static fn (int $cents): string => app_escape(app_format_amount($cents));
         ?>
@@ -112,6 +141,11 @@ if ($event === null):
               <option value="<?= app_escape($season['key']) ?>"<?= $figures !== null && $figures['season']['key'] === $season['key'] ? ' selected' : '' ?>><?= app_escape($season['label']) ?></option>
               <?php endforeach; ?>
             </select>
+            <?php // The hidden 0 is sent when the box is unticked (the box, after it, wins when ticked). ?>
+            <input type="hidden" name="validees" value="0">
+            <label class="active-toggle logistics-reserved-toggle" title="<?= app_escape(__('saison_effective_aide')) ?>"><input type="checkbox" name="validees" value="1"<?= $withValidated ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape(__('sorties_validees')) ?></label>
+            <label class="active-toggle logistics-reserved-toggle" title="<?= app_escape(__('a_valider_aide')) ?>"><input type="checkbox" name="avalider" value="1"<?= $withToValidate ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape(__('a_valider_b')) ?></label>
+            <label class="active-toggle logistics-reserved-toggle" title="<?= app_escape(__('propositions_aide')) ?>"><input type="checkbox" name="propositions" value="1"<?= $withProposals ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape(__('inclure_propositions')) ?></label>
             <label class="active-toggle logistics-reserved-toggle"><input type="checkbox" name="reservees" value="1"<?= $showReserved ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape(__('inclure_dates_reservees')) ?></label>
             <noscript><button class="secondary-button compact-button" type="submit"><?= app_escape(__('afficher')) ?></button></noscript>
           </form>
@@ -122,72 +156,63 @@ if ($event === null):
           <h2 class="detail-heading"><?= app_escape($figures['season']['label']) ?> <span class="report-range"><?= app_escape(app_season_range($figures['season'])) ?></span></h2>
 
           <div class="report-tiles">
-            <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('dates')) ?></p><p class="report-tile-value"><?= $figures['dates'] ?></p><p class="report-tile-note"><?= app_escape($showReserved ? __('dates_reservees_comprises') : __('hors_dates_reservees')) ?></p></div>
+            <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('dates')) ?></p><p class="report-tile-value"><?php if ($figures['dates'] > 0): ?><a href="<?= app_escape($reportListUrl([])) ?>"><?= $figures['dates'] ?></a><?php else: ?>0<?php endif; ?></p><p class="report-tile-note"><?= app_escape(implode(' · ', array_map(static fn (string $scope): string => $scopeLabels[$scope], $reportScopes))) ?><?= $reportScopes !== [] ? ' · ' : '' ?><?= app_escape($showReserved ? __('dates_reservees_comprises') : __('hors_dates_reservees')) ?></p></div>
             <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('montant_contrats')) ?></p><p class="report-tile-value"><?= $money($figures['contract']) ?></p><p class="report-tile-note"><?= app_escape(__n('date_renseignee_total', 'dates_renseignees_total', $figures['with_contract'], ['total' => $figures['dates']])) ?></p></div>
             <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('cachets')) ?></p><p class="report-tile-value"><?= $money($figures['fee']) ?></p><p class="report-tile-note"><?= app_escape(__n('date_renseignee_total', 'dates_renseignees_total', $figures['with_fee'], ['total' => $figures['dates']])) ?></p></div>
             <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('frais_charge_groupe')) ?></p><p class="report-tile-value"><?= $money($figures['costs']) ?></p><p class="report-tile-note"><?= app_escape(__n('date_renseignee_total', 'dates_renseignees_total', $figures['with_both'], ['total' => $figures['dates']])) ?></p></div>
-            <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('devis_organisateurs')) ?></p><p class="report-tile-value"><?= $figures['quotes'] ?></p><p class="report-tile-note"><?= app_escape(__('repartition_statut_ci_dessous')) ?></p></div>
+            <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('devis_organisateurs')) ?></p><p class="report-tile-value"><?= $figures['quotes'] ?></p></div>
             <div class="report-tile"><p class="report-tile-label"><?= app_escape(__('devis_annexes_retenus')) ?></p><p class="report-tile-value"><?= $money(array_sum($figures['needs'])) ?></p><p class="report-tile-note"><?= app_escape(__('devis_acceptes_tous_besoins_confondus')) ?></p></div>
           </div>
 
-          <div class="report-grid">
+          <?php // Blocks of the report laid out as a masonry (logistics-map.js sets the height of each one). ?>
+          <div class="report-masonry" data-report-masonry>
+            <section class="report-block" aria-labelledby="report-map-title">
+              <h3 id="report-map-title"><?= app_escape(__('carte_dates')) ?></h3>
+              <p class="field-help"><?= app_escape(__('carte_dates_aide')) ?><?php if ($figures['unplaced'] > 0): ?> <strong><?= app_escape(__n('date_sans_lieu_geolocalise', 'dates_sans_lieu_geolocalise', $figures['unplaced'])) ?></strong><?php endif; ?></p>
+              <?php if ($figures['map'] === []): ?>
+              <p class="muted-copy"><?= app_escape(__('aucune_date_geolocalisee_phrase')) ?></p>
+              <?php endif; ?>
+              <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+              <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+              <script src="<?= app_escape(app_asset_url('logistics-map.js')) ?>" defer></script>
+              <?php
+                  $mapPoints = array_map(static fn (array $point): array => ['date' => $formatDate($point['date'])] + $point, $figures['map']);
+              ?>
+              <div class="report-map" data-report-map="<?= app_escape(json_encode($mapPoints, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) ?>" data-attribution="<?= app_escape('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>') ?>" role="region" aria-label="<?= app_escape(__('carte_dates')) ?>"></div>
+            </section>
+
             <section class="report-block" aria-labelledby="report-statuses-title">
               <h3 id="report-statuses-title"><?= app_escape(__('dates_statut')) ?></h3>
+              <p class="field-help"><?= app_escape(__('toutes_dates_saison_cases_cochees')) ?></p>
               <?php
                   // Statuses of the dates as seen in the agenda; "Information" dates are not listed here.
                   $shownStatuses = array_diff_key(EVENT_STATUSES, ['information' => true]);
                   $maxStatus = max([1, ...array_values(array_intersect_key($figures['event_statuses'], $shownStatuses))]);
+                  $statusTotal = array_sum($figures['event_statuses']);
               ?>
               <ul class="report-bars">
                 <?php foreach ($shownStatuses as $statusKey => $statusLabel): ?>
                 <?php $count = $figures['event_statuses'][$statusKey] ?? 0; ?>
-                <li title="<?= app_escape(__n('label_date_total', 'label_dates_total', $count, ['label' => $statusLabel, 'total' => $figures['dates']])) ?>"<?= $count === 0 ? ' class="is-empty"' : '' ?>>
+                <li title="<?= app_escape(__n('label_date_total', 'label_dates_total', $count, ['label' => $statusLabel, 'total' => $statusTotal])) ?>"<?= $count === 0 ? ' class="is-empty"' : '' ?>>
                   <span class="report-bar-label"><span class="status-badge status-badge-<?= $statusKey ?>"><?= app_escape($statusLabel) ?></span></span>
                   <span class="report-bar-track"><span class="report-bar" style="width: <?= round($count / $maxStatus * 100, 1) ?>%; --bar: var(--status-<?= $statusKey ?>-accent)"></span></span>
-                  <span class="report-bar-value"><?= $count ?></span>
+                  <span class="report-bar-value"><?php if ($count > 0): ?><a href="<?= app_escape('logistics.php?' . http_build_query(['saison' => $figures['season']['key'], 'etat' => $statusKey, 'portee' => implode(',', LOGISTICS_REPORT_SCOPES)] + ($showReserved ? ['reservees' => '1'] : []))) ?>" title="<?= app_escape(__('voir_dates_formule', ['label' => $statusLabel])) ?>"><?= $count ?></a><?php else: ?>0<?php endif; ?></span>
                 </li>
                 <?php endforeach; ?>
               </ul>
             </section>
 
-            <section class="report-block" aria-labelledby="report-quotes-title">
-              <h3 id="report-quotes-title"><?= app_escape(__('devis_organisateurs_statut')) ?></h3>
-              <?php if ($figures['quotes'] === 0): ?>
-              <p class="muted-copy"><?= app_escape(__('aucun_devis_organisateur_cette_saison_phrase')) ?></p>
-              <?php else: ?>
-              <table class="log-table report-table">
-                <tbody>
-                  <?php foreach (app_quote_statuses() as $statusKey => [$statusLabel, $statusType]): ?>
-                  <tr><td><span class="quote-status quote-status-<?= app_escape($statusType) ?>"><?= app_escape($statusLabel) ?></span></td><td class="amount-cell"><?= $figures['quote_statuses'][$statusKey] ?? 0 ?></td></tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-              <?php endif; ?>
-
-              <h3><?= app_escape(__('devis_annexes_retenus_besoin')) ?></h3>
-              <?php if ($figures['needs'] === []): ?>
-              <p class="muted-copy"><?= app_escape(__('aucun_devis_annexe_accepte_cette_saison_phrase')) ?></p>
-              <?php else: ?>
-              <table class="log-table report-table">
-                <tbody>
-                  <?php foreach ($figures['needs'] as $need => $amount): ?>
-                  <tr><td><?= app_escape($need) ?></td><td class="amount-cell"><?= $money($amount) ?></td></tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-              <?php endif; ?>
-            </section>
-          </div>
-
-          <div class="report-grid">
           <section class="report-block" aria-labelledby="report-formulas-title">
             <h3 id="report-formulas-title"><?= app_escape(__('dates_cachets_formule')) ?></h3>
-            <p class="field-help"><?= app_escape(__('chaque_date_compte_fois_dans_formule')) ?> <a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+            <p class="field-help"><?= app_escape(__('chaque_date_compte_fois_dans_formule')) ?> <a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             <?php
                 $formulaLabels = app_logistics_formulas();
                 $maxFormulaDates = max([1, ...array_column($figures['formulas'], 'dates')]);
                 $maxFormulaFee = max([1, ...array_map(static fn (array $values): int => abs($values['fee']), $figures['formulas'])]);
             ?>
+            <?php if ($figures['formulas'] === []): ?>
+            <p class="muted-copy"><?= app_escape(__('aucune_date_dans_rapport_phrase')) ?></p>
+            <?php else: ?>
             <table class="log-table report-table report-sections-table">
               <thead><tr><th scope="col"><?= app_escape(__('formule')) ?></th><th scope="col" class="amount-cell"><?= app_escape(__('dates')) ?></th><th scope="col"><span class="sr-only"><?= app_escape(__('part_dates')) ?></span></th><th scope="col" class="amount-cell"><?= app_escape(__('cachets')) ?></th><th scope="col"><span class="sr-only"><?= app_escape(__('part_cachets')) ?></span></th></tr></thead>
               <tbody>
@@ -195,7 +220,7 @@ if ($event === null):
                 <?php $formulaLabel = $formulaKey === '' ? __('sans_formule') : ($formulaLabels[$formulaKey] ?? $formulaKey); ?>
                 <tr<?= $formulaKey === '' ? ' class="is-subsection"' : '' ?>>
                   <td><?= $formulaKey === '' ? '<em>' . app_escape($formulaLabel) . '</em>' : '<strong>' . app_escape($formulaLabel) . '</strong>' ?></td>
-                  <td class="amount-cell"><?= $values['dates'] ?></td>
+                  <td class="amount-cell"><?php if ($values['dates'] > 0): ?><a href="<?= app_escape($reportListUrl(['formule' => $formulaKey === '' ? '_none' : (string) $formulaKey])) ?>" title="<?= app_escape(__('voir_dates_formule', ['label' => $formulaLabel])) ?>"><?= $values['dates'] ?></a><?php else: ?>0<?php endif; ?></td>
                   <td class="report-section-bar" title="<?= app_escape(__n('label_date_total', 'label_dates_total', $values['dates'], ['label' => $formulaLabel, 'total' => $figures['dates']])) ?>"><span class="report-bar" style="width: <?= round($values['dates'] / $maxFormulaDates * 100, 1) ?>%; --bar: var(--sea)"></span></td>
                   <td class="amount-cell"><?= $values['with_fee'] > 0 ? app_escape(app_format_amount($values['fee'])) : '<span class="log-sub">—</span>' ?><?php if ($values['with_fee'] > 0 && $values['with_fee'] < $values['dates']): ?><span class="log-sub"><?= app_escape(__n('date_total', 'dates_total', $values['with_fee'], ['total' => $values['dates']])) ?></span><?php endif; ?></td>
                   <td class="report-section-bar" title="<?= app_escape(__('label_amount_cachets', ['label' => $formulaLabel, 'amount' => app_format_amount($values['fee'])])) ?>"><?php if ($values['with_fee'] > 0): ?><span class="report-bar<?= $values['fee'] < 0 ? ' is-negative' : '' ?>" style="width: <?= round(abs($values['fee']) / $maxFormulaFee * 100, 1) ?>%; --bar: var(--status-confirmed-accent)"></span><?php endif; ?></td>
@@ -212,6 +237,7 @@ if ($event === null):
                 </tr>
               </tfoot>
             </table>
+            <?php endif; ?>
           </section>
 
           <section class="report-block" aria-labelledby="report-sections-title">
@@ -236,7 +262,6 @@ if ($event === null):
             </table>
             <?php endif; ?>
           </section>
-          </div>
 
           <section class="report-block" aria-labelledby="report-months-title">
             <h3 id="report-months-title"><?= app_escape(__('mois_mois')) ?></h3>
@@ -264,6 +289,7 @@ if ($event === null):
               </table>
             </div>
           </section>
+          </div>
           <?php endif; ?>
         </section>
         <?php else: ?>
@@ -271,6 +297,9 @@ if ($event === null):
         <section class="management-panel detail-panel has-tabs">
           <form method="get" action="logistics.php" class="logistics-filter">
             <?php if ($showAll): ?><input type="hidden" name="toutes" value="1"><?php endif; ?>
+            <?php foreach (['formule' => $formulaFilter, 'saison' => $seasonFilter, 'etat' => $eventStatusFilter] as $filterName => $filterValue): ?>
+            <?php if ($filterValue !== ''): ?><input type="hidden" name="<?= $filterName ?>" value="<?= app_escape($filterValue) ?>"><?php endif; ?>
+            <?php endforeach; ?>
             <label for="logistics-status-filter"><?= app_escape(__('statut_logistique')) ?></label>
             <select id="logistics-status-filter" name="statut">
               <option value=""><?= app_escape(__('tous_statuts')) ?></option>
@@ -278,9 +307,25 @@ if ($event === null):
               <option value="<?= $statusKey ?>"<?= $statusFilter === $statusKey ? ' selected' : '' ?>><?= app_escape($code . ' · ' . $label . ' (' . app_statuses()[$mapped] . ')') ?></option>
               <?php endforeach; ?>
             </select>
+            <?php // The empty value marks the boxes as sent (none ticked shows no date). ?>
+            <input type="hidden" name="portee[]" value="">
+            <?php foreach (['saison' => __('saison_effective_aide'), 'a_valider' => __('a_valider_aide'), 'proposition' => __('propositions_aide'), 'annulee' => __('annulees_refusees_aide')] as $scope => $help): ?>
+            <label class="active-toggle logistics-reserved-toggle" title="<?= app_escape($help) ?>"><input type="checkbox" name="portee[]" value="<?= $scope ?>"<?= in_array($scope, $scopeList, true) ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape($scopeLabels[$scope]) ?></label>
+            <?php endforeach; ?>
             <label class="active-toggle logistics-reserved-toggle"><input type="checkbox" name="reservees" value="1"<?= $showReserved ? ' checked' : '' ?> onchange="this.form.submit()"> <?= app_escape(__('inclure_dates_reservees')) ?><?= $reservedHidden > 0 ? ' <span class="log-sub logistics-reserved-count">' . app_escape(__n('masquee_parentheses', 'masquees_parentheses', $reservedHidden)) . '</span>' : '' ?></label>
             <button class="secondary-button compact-button" type="submit"><?= app_escape(__('filtrer')) ?></button>
           </form>
+          <?php if ($formulaFilter !== '' || $seasonFilter !== '' || $scopeFilter !== '' || $eventStatusFilter !== ''): ?>
+          <?php
+              $filterLabels = array_filter([
+                  $scopeFilter !== '' ? implode(' + ', array_map(static fn (string $scope): string => $scopeLabels[$scope], $scopeList)) : '',
+                  $seasonFilter !== '' ? app_season_of((new DateTimeImmutable('today'))->setDate((int) $seasonFilter, app_season_start()['month'], app_season_start()['day']))['label'] : '',
+                  $eventStatusFilter !== '' ? app_statuses()[$eventStatusFilter] : '',
+                  $formulaFilter !== '' ? __('formule') . ' : ' . ($formulaFilter === '_none' ? __('sans_formule') : app_logistics_formulas()[$formulaFilter]) : '',
+              ]);
+          ?>
+          <p class="section-note"><?= app_escape(implode(' · ', $filterLabels)) ?> — <a class="page-switch" href="<?= app_escape($listUrl(['formule' => '', 'saison' => '', 'portee' => '', 'etat' => ''])) ?>"><?= app_escape(__('retirer_filtres')) ?></a></p>
+          <?php endif; ?>
 
           <?php if ($rows === []): ?>
           <p class="muted-copy"><?= app_escape($statusFilter !== '' ? __('aucune_date_avec_ce_statut_logistique_phrase') : ($showAll ? __('aucune_date_enregistree_phrase') : __('aucune_date_dans_saison_cours_ni'))) ?></p>
@@ -327,8 +372,9 @@ if ($event === null):
                 <?php $item = $row['event']; ?>
                 <tr>
                   <td class="report-nowrap"><?= app_escape($formatDate($item['date'])) ?></td>
-                  <td><a class="event-title-link" href="logistics.php?event=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php if (app_event_is_reserved($item)): ?> <span class="reserved-tag"><?= app_escape(__('reservee')) ?></span><?php endif; ?><?php if ($row['formula'] !== null): ?><span class="log-sub"><?= app_escape(app_logistics_formulas()[$row['formula']]) ?></span><?php endif; ?></td>
-                  <td><?= app_logistics_status_badge($row['status']) ?></td>
+                  <?php // The title opens the page of the date; the logistics status, its logistics follow-up. ?>
+                  <td><a class="event-title-link" href="event.php?id=<?= rawurlencode($item['id']) ?>"><?= app_escape($item['title']) ?></a><?php if (app_event_is_reserved($item)): ?> <span class="reserved-tag"><?= app_escape(__('reservee')) ?></span><?php endif; ?><?php $place = is_string($item['location'] ?? null) ? trim($item['location']) : ''; ?><?php if ($place !== '' || $row['formula'] !== null): ?><span class="log-sub logistics-row-meta"><?php if ($place !== ''): ?><span class="logistics-row-place"><?= app_menu_icon('pin') ?><?= app_escape($place) ?></span><?php endif; ?><?php if ($place !== '' && $row['formula'] !== null): ?> · <?php endif; ?><?php if ($row['formula'] !== null): ?><?= app_escape(app_logistics_formulas()[$row['formula']]) ?><?php endif; ?></span><?php endif; ?></td>
+                  <td><a class="logistics-sheet-link" href="logistics.php?event=<?= rawurlencode($item['id']) ?>" title="<?= app_escape(__('fiche_logistique')) ?>"><?= app_logistics_status_badge($row['status']) ?><?= app_menu_icon('wrench') ?><span class="sr-only"><?= app_escape(__('fiche_logistique')) ?></span></a></td>
                   <td class="amount-cell"><?= $row['contract'] !== null ? app_escape(app_format_amount($row['contract'])) : '<span class="log-sub">—</span>' ?></td>
                   <td class="amount-cell"><?= $row['fee'] !== null ? app_escape(app_format_amount($row['fee'])) : '<span class="log-sub">—</span>' ?></td>
                   <td><?= $quoteSummary($row['sent']) ?></td>
@@ -439,7 +485,7 @@ app_header(__('logistique_title', ['title' => $event['title']]), $user);
                 <option value="<?= app_escape($formulaKey) ?>"<?= $followUp['formula'] === $formulaKey ? ' selected' : '' ?>><?= app_escape($formulaLabel) ?></option>
                 <?php endforeach; ?>
               </select>
-              <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="logistics-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
+              <p class="field-help"><?= app_escape($formulas === [] ? __('aucune_formule_nest_encore_definie_label') . ' ' : __('ce_groupe_propose_cette_date_phrase') . ' ') ?><a class="page-switch" href="roadmap-settings.php?onglet=formules"><?= app_escape(__('gerer_formules')) ?></a></p>
             </div>
             <div class="form-grid logistics-quote-grid align-top">
               <div class="form-stack">

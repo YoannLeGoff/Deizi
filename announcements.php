@@ -70,7 +70,15 @@ $form = $editing ?? [
     'push' => true, 'push_sent_at' => null,
 ];
 
-app_header('Annonces', $user);
+app_header('Annonces', $user, $tab === 'add' || $tab === 'edit' ? [
+    'class' => 'm-announce-form',
+    'back' => ['announcements.php', $editing === null ? __('nouvelle_annonce') : __('modifier')],
+    'actions' => '<button class="m-main-action" type="submit" form="announcement-form">' . app_escape($editing === null ? __('mobile_publier') : __('enregistrer')) . '</button>',
+] : [
+    'class' => 'm-announces',
+    'title' => __('mes_annonces'),
+    'actions' => '<a class="m-main-action" href="announcements.php?nouvelle=1">' . app_mobile_icon('plus', 18) . app_escape(__('mobile_nouvelle')) . '</a>',
+]);
 ?>
       <section class="management-section">
         <div class="eyebrow-row">
@@ -113,7 +121,7 @@ app_header('Annonces', $user);
                 <strong><?= app_escape($announcement['title']) ?></strong>
                 <span class="announcement-admin-meta"><?= app_escape(app_announcement_audience($announcement)) ?> · <?= app_escape(announcementPeriod($announcement)) ?></span>
                 <span class="announcement-admin-meta">
-                  <?= app_escape(__('auteur_name', ['name' => (string) ($users[$announcement['author']]['username'] ?? __('compte_supprime'))])) ?>
+                  <?= app_escape(__('auteur_name', ['name' => (isset($users[$announcement['author']]) ? app_user_display_name($users[$announcement['author']]) : __('compte_supprime'))])) ?>
                   <?php if ($announcement['push']): ?> · <?= app_escape($announcement['push_sent_at'] !== null ? __('notification_envoyee') : __('notification_premier_jour')) ?><?php endif; ?>
                   <?php if ($announcement['dismissed'] !== []): ?> · <?= app_escape(__n('masquee_membre', 'masquee_membres', count($announcement['dismissed']))) ?><?php endif; ?>
                 </span>
@@ -161,9 +169,9 @@ app_header('Annonces', $user);
                   </td>
                   <td><span class="announcement-state is-<?= $state ?>"><?= $stateLabels[$state] ?></span><span class="announcement-admin-meta"><?= app_escape(announcementPeriod($announcement)) ?></span></td>
                   <td><?= app_escape(app_announcement_audience($announcement)) ?></td>
-                  <td><?= app_escape((string) ($users[$announcement['author']]['username'] ?? __('compte_supprime'))) ?><span class="announcement-admin-meta"><?= ($created = app_change_time($announcement['created_at'])) !== null ? app_escape(__('date_4', ['date' => date('d/m/Y', $created)])) : '' ?><?= ($updated = app_change_time($announcement['updated_at'])) !== null ? app_escape(__('modifiee_date', ['date' => date('d/m/Y', $updated)])) : '' ?></span></td>
+                  <td><?= app_escape((isset($users[$announcement['author']]) ? app_user_display_name($users[$announcement['author']]) : __('compte_supprime'))) ?><span class="announcement-admin-meta"><?= ($created = app_change_time($announcement['created_at'])) !== null ? app_escape(__('date_4', ['date' => date('d/m/Y', $created)])) : '' ?><?= ($updated = app_change_time($announcement['updated_at'])) !== null ? app_escape(__('modifiee_date', ['date' => date('d/m/Y', $updated)])) : '' ?></span></td>
                   <td><?= app_escape(__n('compte', 'comptes_2', $reach($announcement))) ?></td>
-                  <td><?= $announcement['dismissed'] === [] ? '—' : app_escape(implode(', ', array_map(static fn (string $id): string => (string) ($users[$id]['username'] ?? '?'), $announcement['dismissed']))) ?></td>
+                  <td><?= $announcement['dismissed'] === [] ? '—' : app_escape(implode(', ', array_map(static fn (string $id): string => (isset($users[$id]) ? app_user_display_name($users[$id]) : '?'), $announcement['dismissed']))) ?></td>
                   <td><?= app_escape(!$announcement['push'] ? __('non') : ($announcement['push_sent_at'] !== null ? __('envoyee_date', ['date' => date('d/m/Y', (int) app_change_time($announcement['push_sent_at']))]) : __('premier_jour'))) ?></td>
                   <td class="announcement-admin-table-actions">
                     <a class="secondary-button compact-button" href="announcements.php?modifier=<?= rawurlencode($announcement['id']) ?>"><?= app_escape(__('modifier')) ?></a>
@@ -185,7 +193,7 @@ app_header('Annonces', $user);
         <?php else: ?>
         <section class="management-panel detail-panel has-tabs" aria-labelledby="announcement-form-title">
           <h2 id="announcement-form-title"><?= $editing === null ? __('nouvelle_annonce') : 'Modifier l’annonce' ?></h2>
-          <form method="post" action="announcement-action.php" enctype="multipart/form-data" class="form-stack section-assignment-form" data-announcement-form>
+          <form id="announcement-form" method="post" action="announcement-action.php" enctype="multipart/form-data" class="form-stack section-assignment-form" data-announcement-form>
             <input type="hidden" name="csrf_token" value="<?= app_escape(app_csrf_token()) ?>">
             <input type="hidden" name="action" value="save">
             <input type="hidden" name="id" value="<?= app_escape($form['id']) ?>">
@@ -208,7 +216,7 @@ app_header('Annonces', $user);
             <?php // Text, link, display period and audience: folded, summed up on the line that opens them. ?>
             <details class="form-accordion" data-announcement-options>
               <summary>
-                <span class="form-accordion-title"><?= app_escape(__('texte_lien_periode_public')) ?></span>
+                <span class="form-accordion-title"><span class="d-only"><?= app_escape(__('texte_lien_periode_public')) ?></span><span class="m-only"><?= app_escape(__('mobile_lien_periode_public')) ?></span></span>
                 <span class="form-accordion-summary" data-announcement-summary><?= app_escape(__('js_annonce_visible_par', ['audience' => app_announcement_audience($form)]) . ' · ' . mb_strtolower(mb_substr(announcementPeriod($form), 0, 1)) . mb_substr(announcementPeriod($form), 1)) ?></span>
               </summary>
               <div class="form-accordion-body">

@@ -9,11 +9,11 @@ $manager = app_require_roles(EVENT_MANAGER_ROLES);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // The Présences tab of a date comes back to that date.
-    $returnEvent = $_POST['return_event'] ?? '';
-    $redirectUrl = is_string($returnEvent) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $returnEvent) === 1
+    $returnEvent = is_string($_POST['return_event'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $_POST['return_event']) === 1 ? $_POST['return_event'] : '';
+    $redirectUrl = $returnEvent !== ''
         ? 'event.php?id=' . rawurlencode($returnEvent) . '&tab=presences'
         : app_matrix_tab_url(($_POST['periode'] ?? '') === 'toutes');
-    app_matrix_save($manager, $redirectUrl);
+    app_matrix_save($manager, $redirectUrl, $returnEvent);
 }
 
 app_redirect(app_matrix_tab_url(($_GET['periode'] ?? '') === 'toutes'));
