@@ -626,8 +626,7 @@ app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous
         </div>
 
         <?php if ($visibleEvents !== []): ?>
-        <?php // Home page only, not the full agenda. ?>
-        <?php if (!$showAllEvents) { app_dates_quick_filter(); } ?>
+        <?php app_dates_quick_filter(); ?>
         <div class="event-list" data-quick-filter-list>
           <?php $listedMonth = ''; ?>
           <?php foreach ($visibleEvents as $event): ?>
