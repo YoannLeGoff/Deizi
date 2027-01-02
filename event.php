@@ -629,7 +629,9 @@ if ($mobileView === 'main') {
           <div class="matrix-toolbar">
             <?php app_matrix_legend($canSeeHistory); ?>
           </div>
-          <?php app_matrix_render($user, [$matrixEvent], app_matrix_members($user), 'attendance-matrix.php', ['return_event' => $event['id']], true); ?>
+          <?php $canCorrect = app_can_correct_attendance($user, $event); ?>
+          <?php if ($canCorrect): ?><p class="muted-copy"><?= app_escape(__('presences_date_terminee_aide')) ?></p><?php endif; ?>
+          <?php app_matrix_render($user, [$matrixEvent], app_matrix_members($user), 'attendance-matrix.php', ['return_event' => $event['id']], true, $canCorrect); ?>
         </section>
         <?php elseif ($tab === 'details'): ?>
         <section class="management-panel detail-panel has-tabs" aria-label="<?= app_escape(__('details_date')) ?>">

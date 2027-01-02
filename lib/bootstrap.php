@@ -115,6 +115,16 @@ function app_event_attendance_locked(array $event): bool
     return in_array($event['status'] ?? null, ATTENDANCE_LOCKED_STATUSES, true);
 }
 
+// Administrators still correct the attendance of a finished date once it is past, date by date, in
+// the Présences tab of its page only (never in the table of all dates).
+function app_can_correct_attendance(array $user, array $event): bool
+{
+    $lastDay = is_string($event['end_date'] ?? null) && $event['end_date'] !== '' ? $event['end_date'] : (string) ($event['date'] ?? '');
+    return ($user['role'] ?? null) === 'admin'
+        && ($event['status'] ?? null) === 'completed'
+        && $lastDay <= (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
+}
+
 // Statuses of the dates artists do not see in the agenda (and its iCal feed).
 const AGENDA_HIDDEN_STATUSES_FOR_ARTISTS = ['refused'];
 

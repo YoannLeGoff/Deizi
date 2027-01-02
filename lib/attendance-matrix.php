@@ -17,6 +17,8 @@ function app_matrix_members(array $manager): array
         if ($leaves !== []) {
             $members[$account['id']] = [
                 'id' => $account['id'],
+                // Written in the audit journal (app_attendance_log_entry).
+                'username' => $account['username'],
                 'name' => app_user_display_name($account),
                 'role' => $account['role'],
                 'sections' => $account['sections'] ?? [],
@@ -189,7 +191,8 @@ function app_matrix_audit(?array $lastEntry, string $memberId, bool $hasAnswer, 
 // Saves the submitted matrix (POST), then redirects to $redirectUrl.
 // With ajax=1 (automatic saving of one cell), answers in JSON instead of redirecting. Only cells of members
 // and dates within the manager's scope are accepted; every change goes to the audit trail.
-function app_matrix_save(array $manager, string $redirectUrl): never
+// $pageEvent: the date whose page sent the save, '' from the table of all dates.
+function app_matrix_save(array $manager, string $redirectUrl, string $pageEvent = ''): never
 {
     $isAjax = ($_POST['ajax'] ?? '') === '1';
     if ($isAjax && !hash_equals(app_csrf_token(), is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
@@ -220,7 +223,7 @@ function app_matrix_save(array $manager, string $redirectUrl): never
     $rejected = 0;
     $savedEntries = [];
     $impersonator = app_impersonator();
-    update_json_file(app_data_path('events.json'), static function (array $events) use ($submitted, $originals, $members, $managedLeaves, $manager, $impersonator, &$changed, &$rejected, &$savedEntries): array {
+    update_json_file(app_data_path('events.json'), static function (array $events) use ($submitted, $originals, $members, $managedLeaves, $manager, $impersonator, $pageEvent, &$changed, &$rejected, &$savedEntries): array {
         $logEntries = [];
         foreach ($events as &$event) {
             $eventId = is_array($event) ? ($event['id'] ?? null) : null;
@@ -230,12 +233,13 @@ function app_matrix_save(array $manager, string $redirectUrl): never
             $eventLeaves = app_matrix_event_leaves($event, $managedLeaves);
             $eventOriginals = isset($originals[$eventId]) && is_array($originals[$eventId]) ? $originals[$eventId] : [];
             $attendance = isset($event['attendance']) && is_array($event['attendance']) ? $event['attendance'] : [];
+            $isLocked = app_event_attendance_locked($event) && !($eventId === $pageEvent && app_can_correct_attendance($manager, $event));
             foreach ($submitted[$eventId] as $userId => $response) {
                 $userId = (string) $userId;
                 // An empty cell ("Sans réponse") withdraws the member's answer.
                 if (
                     !is_string($response)
-                    || app_event_attendance_locked($event)
+                    || $isLocked
                     || ($response !== '' && !isset(ATTENDANCE_RESPONSES[$response]))
                     || !isset($members[$userId])
                     || array_intersect($eventLeaves, $members[$userId]['leaves']) === []
@@ -320,8 +324,9 @@ function app_matrix_legend(bool $showAudit): void
 
 // Matrix form: members grouped by branch and sub-section in rows, $events in columns.
 // $hiddenFields are posted with the form (for instance the date to come back to).
-// With $onlyEventLeaves, sub-sections not concerned by any of the dates are left out.
-function app_matrix_render(array $manager, array $events, array $members, string $formAction, array $hiddenFields = [], bool $onlyEventLeaves = false): void
+// With $onlyEventLeaves, sub-sections not concerned by any of the dates are left out. $unlocked: the
+// answers of a finished date can be changed (app_can_correct_attendance).
+function app_matrix_render(array $manager, array $events, array $members, string $formAction, array $hiddenFields = [], bool $onlyEventLeaves = false, bool $unlocked = false): void
 {
     $managedLeaves = app_user_managed_leaves($manager);
     $eventLeaves = array_merge(...array_map(static fn (array $event): array => $event['leaves'], $events));
@@ -435,7 +440,7 @@ function app_matrix_render(array $manager, array $events, array $members, string
                       $isProxy = $cellAudit['proxy'];
                   ?>
                   <?php // Finished, cancelled or refused date: the answer is shown but can no longer be changed. ?>
-                  <?php $isLocked = in_array($event['status'], ATTENDANCE_LOCKED_STATUSES, true); ?>
+                  <?php $isLocked = !$unlocked && app_event_attendance_locked($event); ?>
                   <td class="matrix-cell<?= $isProxy ? ' is-proxy' : '' ?><?= $isLocked ? ' is-locked' : '' ?>" title="<?= app_escape(($response === '' ? app_no_response_label() : app_attendance_responses()[$response]) . ' — ' . $audit) ?>">
                     <label class="sr-only" for="<?= app_escape($fieldId) ?>"><?= app_escape($cellLabel) ?></label>
                     <select class="matrix-select"<?= $isLocked ? ' disabled' : '' ?> id="<?= app_escape($fieldId) ?>" name="attendance[<?= app_escape($event['id']) ?>][<?= app_escape($member['id']) ?>]" data-original="<?= app_escape($response) ?>" data-event="<?= app_escape($event['id']) ?>" data-member="<?= app_escape($member['id']) ?>" data-subsection="<?= app_escape($child) ?>" data-label="<?= app_escape($cellLabel) ?>" data-audit="<?= app_escape($audit) ?>">

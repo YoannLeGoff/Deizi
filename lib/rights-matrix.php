@@ -66,6 +66,7 @@ const RIGHTS_MATRIX = [
     ],
     'Présences et suivi' => [
         ['Saisir les présences (tableau de présence, onglet Présences d’une date)', [false, 'Son périmètre', true, true, true]],
+        ['Corriger les présences d’une date passée et terminée (onglet Présences de la date uniquement)', [false, false, false, false, true]],
         ['Consulter le journal d’audit (connexions, saisies, dates, identifiants ; page et onglet des dates)', [false, false, true, true, true]],
         ['Suivre les dates sans localisation (Configuration › Nettoyage des données)', [false, false, false, true, true]],
         ['Voir qui a saisi chaque réponse dans le tableau de présence', [false, false, true, true, true]],
