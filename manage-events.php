@@ -443,6 +443,9 @@ app_header('Gestion des dates', $user);
               <div>
                 <strong><?php if (is_string($event['id'] ?? null)): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?></a><?php else: ?><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?><?php endif; ?></strong>
                 <span><?= app_escape((string) ($event['date'] ?? '')) ?><?= !empty($event['end_date']) ? ' – ' . app_escape((string) $event['end_date']) : '' ?><?= ($event['all_day'] ?? false) === true ? ' · ' . app_escape(__('journee_entiere')) : (app_event_time_range($event) !== '' ? ' · ' . app_escape(app_event_time_range($event)) : '') ?></span>
+                <?php if (is_string($event['location'] ?? null) && trim($event['location']) !== ''): ?>
+                <span>⌖ <?= app_escape($event['location']) ?></span>
+                <?php endif; ?>
                 <?php $eventStatus = isset($event['status']) && is_string($event['status']) && isset(EVENT_STATUSES[$event['status']]) ? $event['status'] : 'pending'; ?>
                 <span class="status-badge status-badge-<?= app_escape($eventStatus) ?>"><?= app_escape(app_statuses()[$eventStatus]) ?></span>
                 <?php $eventSections = isset($event['sections']) && is_array($event['sections']) ? app_section_display_items(array_filter($event['sections'], 'is_string')) : []; ?>
