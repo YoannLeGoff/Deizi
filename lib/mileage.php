@@ -562,6 +562,34 @@ function app_mileage_year_events(array $events, int $year): array
     return $events;
 }
 
+// Calendar years the module exists for, oldest first: those with at least one date that is neither
+// cancelled nor refused. A year whose dates have gone stays as long as a declaration of it is not
+// archived, so that it can still be processed.
+function app_mileage_years(array $data, array $events, DateTimeImmutable $today): array
+{
+    $years = [];
+    foreach ($events as $event) {
+        if (is_array($event) && is_string($event['id'] ?? null) && !in_array($event['status'] ?? null, ['cancelled', 'refused'], true)) {
+            $years[] = (int) app_parse_date($event['date'] ?? null)?->format('Y');
+        }
+    }
+    foreach ($data['declarations'] as $declaration) {
+        if (!app_mileage_is_archived($declaration, $today)) {
+            $years[] = $declaration['year'];
+        }
+    }
+    $years = array_values(array_unique(array_filter($years, 'app_mileage_is_year')));
+    sort($years);
+    return $years;
+}
+
+// The current year when it is one of $years (sorted), otherwise the last one before it, or the next.
+function app_mileage_nearest_year(array $years, int $current): int
+{
+    $past = array_filter($years, static fn (int $year): bool => $year <= $current);
+    return $past !== [] ? max($past) : ($years[0] ?? $current);
+}
+
 // Number of declarations that would lose a trip if $eventIds were no longer eligible; an accepted
 // declaration never changes.
 function app_mileage_declarations_using(array $data, array $eventIds): int
@@ -1082,12 +1110,13 @@ function app_mileage_snapshot(array $data, array $user, array $view): array
     ];
 }
 
-// Years whose declaration $user can open, the most recent first: the current and previous ones and
-// those of their declarations. A former declarant only keeps the accepted ones.
-function app_mileage_declaration_years(array $data, array $user, DateTimeImmutable $today): array
+// Years whose declaration $user can open, the most recent first: the current and previous ones when
+// they have dates, and those of their declarations. A former declarant only keeps the accepted ones.
+function app_mileage_declaration_years(array $data, array $user, array $events, DateTimeImmutable $today): array
 {
     $declares = app_can_declare_mileage($user);
-    $years = $declares ? [(int) $today->format('Y'), (int) $today->format('Y') - 1] : [];
+    $current = (int) $today->format('Y');
+    $years = $declares ? array_intersect([$current, $current - 1], app_mileage_years($data, $events, $today)) : [];
     foreach ($data['declarations'] as $declaration) {
         if ($declaration['user_id'] === $user['id'] && ($declares || $declaration['status'] === 'accepted')) {
             $years[] = $declaration['year'];

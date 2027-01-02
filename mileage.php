@@ -10,16 +10,33 @@ $timezone = new DateTimeZone('Europe/Paris');
 $today = new DateTimeImmutable('today', $timezone);
 app_mileage_daily_purge();
 $data = app_mileage_read();
-$years = app_mileage_declaration_years($data, $user, $today);
-if ($years === []) {
+$events = read_json_file(app_data_path('events.json'));
+$years = app_mileage_declaration_years($data, $user, $events, $today);
+$declares = app_can_declare_mileage($user);
+if ($years === [] && !$declares) {
     http_response_code(403);
     exit(__('vous_navez_pas_droits_necessaires_page'));
 }
-$declares = app_can_declare_mileage($user);
-$events = read_json_file(app_data_path('events.json'));
+// No date in the agenda for these years: nothing to declare.
+if ($years === []) {
+    app_header(__('mileage_declaration_titre'), $user);
+    ?>
+      <section class="management-section">
+        <div class="eyebrow-row">
+          <p class="eyebrow"><span class="eyebrow-line"></span> <?= app_escape(mb_strtoupper(__('mileage_mes_frais'))) ?></p>
+          <?php app_page_links([[__('mileage_ville_vehicules'), 'mileage-profile.php'], ['Retour à l’agenda', 'index.php']]); ?>
+        </div>
+        <div class="section-heading"><div><h1><?= app_escape(__('mileage_declaration_titre')) ?><span class="heading-dot">.</span></h1></div></div>
+        <section class="management-panel"><p class="muted-copy"><?= app_escape(__('mileage_sans_annee')) ?></p></section>
+      </section>
+<?php
+    app_footer();
+    exit;
+}
 $year = filter_var($_GET['annee'] ?? null, FILTER_VALIDATE_INT);
 if (!in_array($year, $years, true)) {
     $year = $declares ? app_mileage_default_year($data, $user, $events, $today) : $years[0];
+    $year = in_array($year, $years, true) ? $year : $years[0];
 }
 $settings = $data['settings'];
 $view = app_mileage_declaration_view($data, $user, $events, $year, $today);

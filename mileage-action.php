@@ -55,7 +55,8 @@ if ($action === 'delete_draft') {
     app_redirect(app_can_declare_mileage($user) ? $url : 'account.php');
 }
 
-if (!in_array($year, app_mileage_declaration_years($data, $user, $today), true)) {
+$events = read_json_file(app_data_path('events.json'));
+if (!in_array($year, app_mileage_declaration_years($data, $user, $events, $today), true)) {
     http_response_code(400);
     exit(__('demande_invalide_phrase'));
 }
@@ -63,7 +64,6 @@ if (!in_array($year, app_mileage_declaration_years($data, $user, $today), true))
 if (($_POST['complete'] ?? '') !== '1') {
     $fail(__('mileage_formulaire_tronque'));
 }
-$events = read_json_file(app_data_path('events.json'));
 $view = app_mileage_declaration_view($data, $user, $events, $year, $today);
 if (!$isCurrent($data) || !app_mileage_is_editable($view['declaration'])) {
     $fail(__('mileage_declaration_depassee'));

@@ -24,6 +24,11 @@ if ($action === 'save_opening' && $user['role'] !== 'admin') {
     http_response_code(403);
     exit(__('vous_navez_pas_droits_necessaires_page'));
 }
+// Only the years that have dates, as on the page.
+if (!in_array($year, app_mileage_years(app_mileage_read(), read_json_file(app_data_path('events.json')), new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'))), true)) {
+    http_response_code(400);
+    exit(__('demande_invalide_phrase'));
+}
 $impersonator = app_impersonator();
 $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format(DATE_ATOM);
 $path = app_data_path('mileage.json');

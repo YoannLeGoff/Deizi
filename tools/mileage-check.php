@@ -305,8 +305,18 @@ $check('export: accounting', [['Anna Le Gall', 2026, '30/12/2026', '77,41', '15/
 $check('export: without the trip set aside', [['4,66'], '4,66'], [array_column(app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'trips'), 13), app_mileage_export_rows([['snapshot' => $reduced] + $accepted], 'accounting')[0][3]]);
 $check('export: nothing that is not accepted', [[], []], [app_mileage_export_rows([$submitted, ['status' => 'returned'] + $submitted], 'trips'), app_mileage_export_rows([$submitted], 'accounting')]);
 
-// Archives, then deletion when due.
 $day = static fn (string $date): DateTimeImmutable => new DateTimeImmutable($date, new DateTimeZone('Europe/Paris'));
+// Years of the module: those with dates, or with a declaration still to process.
+$agenda = [['id' => 'a', 'date' => '2024-05-01'], ['id' => 'b', 'date' => '2026-05-01'], ['id' => 'c', 'date' => '2026-12-31', 'end_date' => '2027-01-01'], ['id' => 'd', 'date' => '2028-01-01', 'status' => 'cancelled'], ['id' => 'e', 'date' => '2029-01-01', 'status' => 'refused'], ['id' => 'f', 'date' => '?'], 'x'];
+$noData = app_mileage_normalize([]);
+$check('years with dates', [2024, 2026], app_mileage_years($noData, $agenda, $day('2027-01-02')));
+$check('no date, no year', [], app_mileage_years($noData, [], $day('2027-01-02')));
+$of2025 = static fn (array $changes): array => ['declarations' => [$changes + ['year' => 2025, 'user_id' => 'u1'] + $submitted]] + $noData;
+$check('a declaration to process keeps its year', [2024, 2025, 2026], app_mileage_years($of2025([]), $agenda, $day('2027-01-02')));
+$check('an archived one does not', [2024, 2026], app_mileage_years($of2025(['status' => 'accepted', 'accounted_on' => '2026-01-10', 'waiver' => ['at' => '2025-12-30T10:00:00+01:00'], 'review' => ['at' => '2026-01-05T10:00:00+01:00']]), $agenda, $day('2027-01-02')));
+$check('year shown first', [2027, 2026, 2028, 2027], [app_mileage_nearest_year([2026, 2027], 2027), app_mileage_nearest_year([2024, 2026, 2028], 2027), app_mileage_nearest_year([2028, 2029], 2027), app_mileage_nearest_year([], 2027)]);
+$check('years of a member', [[2026], [2027, 2026], []], [app_mileage_declaration_years($noData, $user, $agenda, $day('2027-01-02')), app_mileage_declaration_years($noData, $user, [...$agenda, ['id' => 'g', 'date' => '2027-06-01']], $day('2027-01-02')), app_mileage_declaration_years($noData, $user, [], $day('2027-01-02'))]);
+// Archives, then deletion when due.
 $closed = ['review' => ['at' => '2027-01-20T10:00:00+01:00']] + $accepted;
 $archived = static fn (array $declaration, string $date): bool => app_mileage_is_archived($declaration, $day($date));
 $check('archived once the year of the last step is over', [false, true], [$archived($closed, '2027-12-31'), $archived($closed, '2028-01-01')]);

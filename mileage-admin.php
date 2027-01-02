@@ -12,12 +12,15 @@ $user = app_require_roles(LOGISTICS_ROLES);
 app_mileage_daily_purge();
 
 $tab = is_string($_GET['onglet'] ?? null) && isset(MILEAGE_TABS[$_GET['onglet']]) ? $_GET['onglet'] : 'eligibilite';
-$year = filter_var($_GET['annee'] ?? null, FILTER_VALIDATE_INT);
-if (!app_mileage_is_year($year)) {
-    $year = (int) (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y');
-}
 $tabUrl = static fn (string $name, int $forYear): string => 'mileage-admin.php?onglet=' . $name . '&annee=' . $forYear;
 $data = app_mileage_read();
+// Only the years that have dates.
+$today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+$years = app_mileage_years($data, read_json_file(app_data_path('events.json')), $today);
+$year = filter_var($_GET['annee'] ?? null, FILTER_VALIDATE_INT);
+if (!in_array($year, $years, true)) {
+    $year = app_mileage_nearest_year($years, (int) $today->format('Y'));
+}
 $settings = $data['settings'];
 $isAdmin = $user['role'] === 'admin';
 $hidden = static function (string $action, ?int $revision = null) use ($year): void {
@@ -29,7 +32,6 @@ $hidden = static function (string $action, ?int $revision = null) use ($year): v
 <?php
 };
 $formatDate = static fn (string $date): string => app_parse_date($date)?->format('d/m/Y') ?? '';
-$today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
 $archives = array_filter($data['declarations'], static fn (array $declaration): bool => app_mileage_is_archived($declaration, $today));
 $yearDeclarations = array_filter(array_diff_key($data['declarations'], $archives), static fn (array $declaration): bool => $declaration['year'] === $year);
 $toReview = count(array_filter($yearDeclarations, static fn (array $declaration): bool => $declaration['status'] === 'submitted'));
@@ -58,11 +60,12 @@ app_header('Frais kilométriques', $user);
           </div>
         </div>
 
-        <?php if ($tab !== 'archives'): ?>
+        <?php if ($tab !== 'archives' && $years !== []): ?>
+        <?php $position = array_search($year, $years, true); ?>
         <nav class="mileage-year" aria-label="<?= app_escape(__('mileage_annee')) ?>">
-          <a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $year - 1)) ?>"><span aria-hidden="true">←</span> <?= $year - 1 ?></a>
+          <?php if (isset($years[$position - 1])): ?><a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $years[$position - 1])) ?>"><span aria-hidden="true">←</span> <?= $years[$position - 1] ?></a><?php endif; ?>
           <span aria-current="true"><?= app_escape(__('mileage_annee')) ?> <?= $year ?></span>
-          <a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $year + 1)) ?>"><?= $year + 1 ?> <span aria-hidden="true">→</span></a>
+          <?php if (isset($years[$position + 1])): ?><a class="secondary-button compact-button" href="<?= app_escape($tabUrl($tab, $years[$position + 1])) ?>"><?= $years[$position + 1] ?> <span aria-hidden="true">→</span></a><?php endif; ?>
         </nav>
         <?php endif; ?>
 
@@ -72,7 +75,9 @@ app_header('Frais kilométriques', $user);
           <?php endforeach; ?>
         </nav>
 
-        <?php if ($tab === 'eligibilite'): ?>
+        <?php if ($years === [] && $tab !== 'archives'): ?>
+        <section class="management-panel detail-panel has-tabs"><p class="muted-copy"><?= app_escape(__('mileage_sans_annee')) ?></p></section>
+        <?php elseif ($tab === 'eligibilite'): ?>
         <?php
             $events = app_mileage_year_events(read_json_file(app_data_path('events.json')), $year);
             $eligibleCount = count(array_filter($events, static fn (array $event): bool => app_event_mileage($event) === 'eligible'));
