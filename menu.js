@@ -352,7 +352,7 @@ document.querySelectorAll("[data-status-colors] [data-status-row]").forEach((row
 });
 
 // Quick filter, as the text is typed and ignoring case and accents: detailed poll table (login,
-// first name, last name) and dates of the home page (title, place). It applies to the elements of
+// first name, last name), dates of the home page and of the date management (title, place). It applies to the elements of
 // the list that carry "data-search"; every word typed must be found.
 document.querySelectorAll("[data-quick-filter]").forEach((filter) => {
   const list = filter.parentElement.querySelector("[data-quick-filter-list]");

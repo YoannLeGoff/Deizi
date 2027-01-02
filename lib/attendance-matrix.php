@@ -83,6 +83,24 @@ function app_matrix_tab_url(bool $showPast = false): string
     return 'manage-events.php?onglet=presences' . ($showPast ? '&periode=toutes' : '');
 }
 
+// Quick filter of a list of dates, on the title and the place (menu.js, which shows it). The list
+// follows in the same parent, with "data-quick-filter-list"; each date carries app_event_search_text().
+function app_dates_quick_filter(): void
+{
+    ?>
+        <div class="quick-filter" data-quick-filter="dates" role="search" hidden>
+          <label for="dates-search"><?= app_escape(__('filtrer')) ?></label>
+          <input id="dates-search" type="search" placeholder="<?= app_escape(__('titre_ou_lieu')) ?>" autocomplete="off" aria-describedby="dates-search-count">
+          <span class="field-help" id="dates-search-count" aria-live="polite" data-quick-filter-count></span>
+        </div>
+<?php
+}
+
+function app_event_search_text(array $event): string
+{
+    return implode(' ', array_filter([$event['title'] ?? null, $event['location'] ?? null], 'is_string'));
+}
+
 // "Afficher uniquement les dates à venir" box of Gérer les dates, shared by the list of dates and the
 // attendance table (ticked by default; "periode=toutes" in the address when unticked). Applied at
 // once (menu.js, data-autosubmit): unticked, only the hidden "toutes" is sent.

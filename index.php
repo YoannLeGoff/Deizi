@@ -626,14 +626,8 @@ app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous
         </div>
 
         <?php if ($visibleEvents !== []): ?>
-        <?php // Home page: quick filter on the title and the place (menu.js, which shows it). ?>
-        <?php if (!$showAllEvents): ?>
-        <div class="quick-filter" data-quick-filter="dates" role="search" hidden>
-          <label for="agenda-search"><?= app_escape(__('filtrer')) ?></label>
-          <input id="agenda-search" type="search" placeholder="<?= app_escape(__('titre_ou_lieu')) ?>" autocomplete="off" aria-describedby="agenda-search-count">
-          <span class="field-help" id="agenda-search-count" aria-live="polite" data-quick-filter-count></span>
-        </div>
-        <?php endif; ?>
+        <?php // Home page only, not the full agenda. ?>
+        <?php if (!$showAllEvents) { app_dates_quick_filter(); } ?>
         <div class="event-list" data-quick-filter-list>
           <?php $listedMonth = ''; ?>
           <?php foreach ($visibleEvents as $event): ?>
@@ -663,7 +657,7 @@ app_header($showAllEvents ? __('agenda_complet') : __('mes_prochains_rendez_vous
           <?php $listedMonth = $date->format('Y-m'); ?>
           <h3 class="m-only m-month"><?= app_escape(app_month_name((int) $date->format('n'), true) . ' ' . $date->format('Y')) ?></h3>
           <?php endif; ?>
-          <article class="event-card status-<?= app_escape($event['status']) ?>"<?= $eventId !== '' ? ' id="event-' . app_escape($eventId) . '"' : '' ?> data-search="<?= app_escape($event['title'] . ' ' . (is_string($event['location'] ?? null) ? $event['location'] : '')) ?>">
+          <article class="event-card status-<?= app_escape($event['status']) ?>"<?= $eventId !== '' ? ' id="event-' . app_escape($eventId) . '"' : '' ?> data-search="<?= app_escape(app_event_search_text($event)) ?>">
             <span class="status-badge event-status status-badge-<?= app_escape($event['status']) ?>"><?= app_escape(app_statuses()[$event['status']]) ?></span>
             <div class="event-date" aria-label="<?= app_escape(app_long_date($date, true, false, false)) ?>">
               <span class="m-only"><?= app_escape(app_ucfirst(app_weekday_short((int) $date->format('N')))) ?></span>

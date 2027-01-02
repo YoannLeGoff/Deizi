@@ -436,9 +436,10 @@ app_header('Gestion des dates', $user);
           <?php elseif ($listedEvents === []): ?>
           <p class="muted-copy"><?= app_escape(__('aucune_date_a_venir')) ?></p>
           <?php else: ?>
-          <div class="managed-events">
+          <?php app_dates_quick_filter(); ?>
+          <div class="managed-events" data-quick-filter-list>
             <?php foreach ($listedEvents as $event): ?>
-            <article class="managed-event">
+            <article class="managed-event" data-search="<?= app_escape(app_event_search_text($event)) ?>">
               <div>
                 <strong><?php if (is_string($event['id'] ?? null)): ?><a class="event-title-link" href="event.php?id=<?= rawurlencode($event['id']) ?>"><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?></a><?php else: ?><?= app_escape((string) ($event['title'] ?? __('evenement_sans_titre'))) ?><?php endif; ?></strong>
                 <span><?= app_escape((string) ($event['date'] ?? '')) ?><?= !empty($event['end_date']) ? ' – ' . app_escape((string) $event['end_date']) : '' ?><?= ($event['all_day'] ?? false) === true ? ' · ' . app_escape(__('journee_entiere')) : (app_event_time_range($event) !== '' ? ' · ' . app_escape(app_event_time_range($event)) : '') ?></span>
@@ -461,6 +462,7 @@ app_header('Gestion des dates', $user);
               </div>
             </article>
             <?php endforeach; ?>
+            <p class="no-filter-results" data-quick-filter-empty hidden><?= app_escape(__('aucune_date_titre_lieu')) ?></p>
           </div>
           <?php endif; ?>
         </section>
